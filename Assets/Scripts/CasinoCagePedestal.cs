@@ -20,6 +20,14 @@ namespace Game.Casino
         public bool IsTaken() => IsActivated;
         public void StopInteraction() { }
 
+        public bool CanInteract(Inventory inventory)
+        {
+            if (!IsSpawned || IsActivated || acceptedCagePrefab == null || inventory == null) return false;
+            Item activeItem = inventory.GetActiveItem();
+            return activeItem != null && activeItem.IsSpawned &&
+                   activeItem.NetworkObject.PrefabIdHash == acceptedCagePrefab.PrefabIdHash;
+        }
+
         public void Interact(GameObject interactor)
         {
             if (!IsSpawned || IsActivated || interactor == null) return;

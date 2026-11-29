@@ -24,6 +24,15 @@ namespace Player.Equipment.Dosimeter
             SwitchStateServerRpc();
         }
 
+        public override bool CanBeRemotelyActivated => CanAcceptRemoteActivation;
+
+        public override bool TryRemoteActivateServer()
+        {
+            if (!IsServer || !CanAcceptRemoteActivation) return false;
+            isOn.Value = !isOn.Value;
+            return true;
+        }
+
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         private void SwitchStateServerRpc(RpcParams rpcParams = default)
         {

@@ -397,6 +397,8 @@ namespace Player.Equipment
 
         public bool IsConsumable() => isConsumable;
         public bool IsSingleUse() => true;
+        public virtual bool IsTaken() => !IsSpawned || isCurrentlyHeld;
+        public virtual bool CanInteract(Inventory inventory) => !IsTaken() && (inventory == null || inventory.HasEmptySlot);
 
         public void Interact(GameObject player)
         {
@@ -472,6 +474,12 @@ namespace Player.Equipment
         #region Item Specific Functionality
 
         virtual protected void ExecuteItemAction(GameObject player) { return; }
+
+        protected bool CanAcceptRemoteActivation => IsSpawned && isActiveAndEnabled && !isCurrentlyHeld;
+
+        public virtual bool CanBeRemotelyActivated => false;
+
+        public virtual bool TryRemoteActivateServer() => false;
 
         virtual protected void HandleSingleUseItem(GameObject player)
         {

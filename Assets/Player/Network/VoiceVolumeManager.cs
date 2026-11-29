@@ -61,6 +61,14 @@ namespace Player.Network
         }
 
         /// <summary>
+        /// Отримати NGO ClientId гравця за SteamId.
+        /// </summary>
+        public static bool TryGetClientId(SteamId steamId, out ulong clientId)
+        {
+            return steamToClient.TryGetValue(steamId, out clientId);
+        }
+
+        /// <summary>
         /// Встановити гучність через NGO ClientId.
         /// </summary>
         public static void SetVolume(ulong clientId, float volume)

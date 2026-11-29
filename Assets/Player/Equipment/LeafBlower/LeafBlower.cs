@@ -117,6 +117,21 @@ namespace Player.Equipment.LeafBlower
             SwitchStateServerRpc(aimCamera.transform.position, aimCamera.transform.forward);
         }
 
+        public override bool CanBeRemotelyActivated => CanAcceptRemoteActivation;
+
+        public override bool TryRemoteActivateServer()
+        {
+            if (!IsServer || !CanAcceptRemoteActivation) return false;
+            if (!isOn.Value && Charge.Value <= 0) return false;
+            if (!isOn.Value && detector != null)
+            {
+                aimOrigin.Value = detector.EyePosition;
+                aimForward.Value = transform.forward;
+            }
+            isOn.Value = !isOn.Value;
+            return true;
+        }
+
         [Rpc(SendTo.Server)]
         private void SwitchStateServerRpc(Vector3 origin, Vector3 forward, RpcParams rpcParams = default)
         {
@@ -165,6 +180,12 @@ namespace Player.Equipment.LeafBlower
             UpdateFeedback();
 
             if (!IsServer || !isOn.Value) return;
+
+            if (isCurrentlyHeld && !IsEquipped)
+            {
+                TurnOffServer();
+                return;
+            }
 
             if (currentTarget != null && !currentTarget.CanBeCaptured)
             {
@@ -269,8 +290,13 @@ namespace Player.Equipment.LeafBlower
 
         private void ValidateTarget()
         {
-            Transform holderRoot = TryGetHolderInventory(out var inventory) ? inventory.transform : null;
-            GameObject entityObject = detector.EntityInSight(aimOrigin.Value, aimForward.Value, true, holderRoot);
+            if (detector == null) return;
+
+            bool isHeld = TryGetHolderInventory(out var inventory);
+            Vector3 origin = isHeld ? aimOrigin.Value : detector.EyePosition;
+            Vector3 forward = isHeld ? aimForward.Value : transform.forward;
+            Transform holderRoot = isHeld ? inventory.transform : null;
+            GameObject entityObject = detector.EntityInSight(origin, forward, true, holderRoot);
             Entity detectedTarget = entityObject != null ? entityObject.GetComponent<Entity>() : null;
 
             if (detectedTarget == null || !detectedTarget.CanBeCaptured)

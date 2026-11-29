@@ -90,6 +90,22 @@ namespace Player.Equipment.PortableCharger
             if (IsClient && IsSpawned) ToggleServerRpc();
         }
 
+        public override bool CanBeRemotelyActivated => CanAcceptRemoteActivation;
+
+        public override bool TryRemoteActivateServer()
+        {
+            if (!IsServer || !CanAcceptRemoteActivation) return false;
+            if (isOn.Value)
+            {
+                TurnOffServer();
+                return true;
+            }
+            if (CurrentCharge <= 0) return false;
+            isOn.Value = true;
+            nextTick = Time.time;
+            return true;
+        }
+
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         private void ToggleServerRpc(RpcParams rpc = default)
         {

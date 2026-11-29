@@ -15,6 +15,7 @@ namespace Steam
     public class SteamManager : MonoBehaviour
     {
         public const int MaxPlayers = 4;
+        public const string KickedByHostMessage = "You were kicked by the host.";
 
         private const string GameLobbyKey = "realm_striders_session";
         private const string GameLobbyValue = "1";
@@ -275,6 +276,38 @@ namespace Steam
 
             response.Approved = string.IsNullOrEmpty(response.Reason);
             response.CreatePlayerObject = network != null && network.NetworkConfig.PlayerPrefab != null;
+            if (response.Approved && response.CreatePlayerObject && !localHost &&
+                GameManager.Instance != null && SceneManager.GetActiveScene().name == "Lobby")
+            {
+                response.Position = GameManager.Instance.spawnPoint;
+                response.Rotation = Quaternion.identity;
+            }
+        }
+
+        public bool TryKickPlayer(SteamId targetSteamId)
+        {
+            var network = NetworkManager.Singleton;
+            if (network == null || !network.IsHost || !network.IsServer) return false;
+
+            if (SteamClient.IsValid)
+            {
+                if (targetSteamId == SteamClient.SteamId) return false;
+                if (CurrentLobby.HasValue && !CurrentLobby.Value.IsOwnedBy(SteamClient.SteamId)) return false;
+            }
+
+            if (!VoiceVolumeManager.TryGetClientId(targetSteamId, out ulong targetClientId))
+            {
+                Debug.LogWarning($"[SteamManager] Cannot kick SteamId {targetSteamId}: NGO ClientId not registered.");
+                return false;
+            }
+
+            if (targetClientId == NetworkManager.ServerClientId || !network.ConnectedClients.ContainsKey(targetClientId))
+            {
+                return false;
+            }
+
+            network.DisconnectClient(targetClientId, KickedByHostMessage);
+            return true;
         }
 
         public async Task<string> TryConnectLobby(SteamId id)
@@ -529,14 +562,17 @@ namespace Steam
 
         private void HandleClientDisconnect()
         {
+            string reason = NetworkManager.Singleton?.DisconnectReason;
             if (clientConnectedToHost)
             {
                 clientConnectedToHost = false;
-                HandleHostLeft();
+                if (!string.IsNullOrEmpty(reason))
+                    ReturnToMenuWithError(reason);
+                else
+                    HandleHostLeft();
                 return;
             }
 
-            string reason = NetworkManager.Singleton?.DisconnectReason;
             clientConnection?.TrySetResult(string.IsNullOrEmpty(reason)
                 ? "Could not connect to the host. Please try again."
                 : reason);

@@ -5,7 +5,6 @@ using Steamworks.Data;
 using TMPro;
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace Player.UI
@@ -19,6 +18,7 @@ namespace Player.UI
 
         [SerializeField] private Slider volumeSlider;
         [SerializeField] private GameObject volumeSliderContainer;
+        [SerializeField] private GameObject kickButton;
 
         [HideInInspector] public bool isFoundInLobby;
 
@@ -26,6 +26,7 @@ namespace Player.UI
         {
             VoiceVolumeManager.OnVolumeChanged += OnVolumeChangedExternally;
             InitializeSlider();
+            UpdateKickButtonVisibility();
         }
 
         private void OnDisable()
@@ -62,6 +63,18 @@ namespace Player.UI
                 }
             }
             InitializeSlider();
+            UpdateKickButtonVisibility();
+        }
+
+        private void UpdateKickButtonVisibility()
+        {
+            if (kickButton == null) return;
+            bool isHost = NetworkManager.Singleton != null && NetworkManager.Singleton.IsHost;
+            bool isLocalPlayer = linkedPlayer != null && SteamClient.IsValid && linkedPlayer.playerSteamId == SteamClient.SteamId;
+            bool ownsLobby = !SteamClient.IsValid ||
+                (SteamManager.Instance != null && SteamManager.Instance.CurrentLobby.HasValue &&
+                 SteamManager.Instance.CurrentLobby.Value.IsOwnedBy(SteamClient.SteamId));
+            kickButton.SetActive(linkedPlayer != null && isHost && ownsLobby && !isLocalPlayer);
         }
 
         private void InitializeSlider()
@@ -107,33 +120,12 @@ namespace Player.UI
 
         public void KickButton()
         {
-            if (linkedPlayer == null) return; 
-            KickPlayerServerRpc(currentLobby, linkedPlayer);
-
-            if (SteamClient.IsValid && currentLobby.IsOwnedBy(SteamClient.SteamId))
+            if (linkedPlayer == null || SteamManager.Instance == null) return;
+            if (SteamClient.IsValid && linkedPlayer.playerSteamId == SteamClient.SteamId) return;
+            if (SteamManager.Instance.TryKickPlayer(linkedPlayer.playerSteamId))
             {
-                Debug.Log("TO DO!!!!!!!!!!!!!!!!!!!!");
+                Debug.Log($"[PlayerCard] Kicked player: {linkedPlayer.playerName} ({linkedPlayer.playerSteamId})");
             }
-        }
-
-        [ServerRpc]
-        public void KickPlayerServerRpc(Lobby lobby, SteamPlayer player)
-        {
-            LeaveLobbyClientRpc(lobby, player);
-            if (SteamClient.IsValid && player.playerSteamId != SteamClient.SteamId) return;
-
-            Debug.Log("Kicked yourselfff --- " + player.playerName);
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-            SteamManager.Instance.Disconnect();
-
-            SceneManager.LoadScene("SteamBoot", LoadSceneMode.Single);
-        }
-
-        [ClientRpc]
-        public void LeaveLobbyClientRpc(Lobby lobby, SteamPlayer player)
-        {
-            Debug.Log("Kicked Player --- " + player.playerName);
         }
 
         public static Texture2D ImageFromBytes(int width, int height, byte[] data)

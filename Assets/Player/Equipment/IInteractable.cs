@@ -8,6 +8,7 @@ namespace Player.Equipment
         bool IsSingleUse() => false;
         Transform GetCameraPoint() => null;
         bool IsTaken() => false;
+        bool CanInteract(Inventory inventory) => !IsTaken();
         void Interact(GameObject interactor);
         void StopInteraction();
     }

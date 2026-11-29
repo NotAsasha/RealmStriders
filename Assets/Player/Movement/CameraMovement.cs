@@ -16,6 +16,7 @@ namespace Player.Movement
         public Transform playerBody;
         public Transform ragdollHead;
         public LayerMask layerMask;
+        [SerializeField] private Inventory inventory;
 
         [Header("Spectator References")]
         [SerializeField] private SpectatorController spectatorController;
@@ -44,11 +45,15 @@ namespace Player.Movement
 
         private float xRotation;
         private IInteractable interactable;
+        private Collider lastAimCollider;
+        private IInteractable lastAimInteractable;
         private PlayerMovement movement;
         private Human human;
         private Coroutine spectatorTransition;
         private bool inputHandlersRegistered;
+        private bool spectatorTerminalCursor;
 
+        public event System.Action OnInteractTriggered;
         public static CameraMovement Instance;
 
         /// <summary>
@@ -81,6 +86,7 @@ namespace Player.Movement
 
             //terrible architecture, but hard to remake, TODO ?
             human = PlayerMovement.Instance.human;
+            if (inventory == null) inventory = GetComponentInParent<Inventory>();
             CacheFirstPersonVisibility();
             SetFirstPersonVisibility(true);
 
@@ -112,6 +118,7 @@ namespace Player.Movement
                 SteamAudio.SteamAudioManager.NotifyAudioListenerChangedTo(null);
 #endif
             SetFirstPersonVisibility(false);
+            ClearAimCache();
             CleanupInputHandlers();
             UnityEngine.Cursor.lockState = CursorLockMode.None;
             UnityEngine.Cursor.visible = true;
@@ -119,6 +126,7 @@ namespace Player.Movement
 
         public override void OnDestroy()
         {
+            ClearAimCache();
             CleanupInputHandlers();
             SettingsFile.OnSettingsChanged -= UpdateSensitivity;
             if (Instance == this)
@@ -251,24 +259,56 @@ namespace Player.Movement
         #region Private Helper Methods
 
         Coroutine cameraAnimation;
-        private void StartInteraction()
+
+        private void ClearAimCache()
         {
-            if (movement == null || human == null || human.isDead.Value) return;
+            lastAimCollider = null;
+            lastAimInteractable = null;
+        }
 
-            //Check for objects in sight
-            if (!Physics.Raycast(transform.position, transform.forward, out RaycastHit hit, hitDistance, layerMask)) return;
-            interactable = hit.collider.GetComponentInParent<IInteractable>();
-            if (interactable == null) return;
-
-            if (interactable.IsTaken())
+        public bool TryGetAimInteractable(out IInteractable target)
+        {
+            target = null;
+            if (movement == null || human == null || !movement.IsSpawned ||
+                human.isDead.Value || movement.isPaused || movement.isInInteraction)
             {
-                interactable = null;
-                return;
+                ClearAimCache();
+                return false;
             }
 
+            if (!Physics.Raycast(transform.position, transform.forward, out RaycastHit hit, hitDistance, layerMask))
+            {
+                ClearAimCache();
+                return false;
+            }
+
+            if (hit.collider != lastAimCollider)
+            {
+                lastAimCollider = hit.collider;
+                lastAimInteractable = hit.collider.GetComponentInParent<IInteractable>();
+            }
+
+            if (lastAimInteractable == null || (lastAimInteractable is Object unityObj && unityObj == null))
+            {
+                lastAimInteractable = null;
+                return false;
+            }
+
+            if (!lastAimInteractable.CanInteract(inventory)) return false;
+
+            target = lastAimInteractable;
+            return true;
+        }
+
+        private void StartInteraction()
+        {
+            if (!TryGetAimInteractable(out IInteractable target)) return;
+
+            interactable = target;
             interactable.Interact(gameObject);
 
             bool isSingleUse = interactable.IsSingleUse();
+            if (isSingleUse) OnInteractTriggered?.Invoke();
             ToggleInteractionUI(!isSingleUse);
 
             if (isSingleUse) interactable = null;
@@ -345,23 +385,21 @@ namespace Player.Movement
             }
         }
 
-        private void UpdateCursorState()
+        public void UpdateCursorState()
         {
             if (movement == null) return;
-            UnityEngine.Cursor.lockState = (movement.isPaused || movement.isInInteraction)
-        ? CursorLockMode.None
-        : CursorLockMode.Locked;
-            UnityEngine.Cursor.visible = movement.isPaused || movement.isInInteraction;
+            bool isSpectating = spectatorController != null && spectatorController.IsSpectating;
+            bool unlockCursor = movement.isPaused || movement.isInInteraction ||
+                (human != null && human.isDead.Value && (!isSpectating || spectatorTerminalCursor));
+            UnityEngine.Cursor.lockState = unlockCursor ? CursorLockMode.None : CursorLockMode.Locked;
+            UnityEngine.Cursor.visible = unlockCursor;
         }
 
         public void SetSpectatorCursor(bool isTerminalTarget)
         {
             if (!IsOwner) return;
-
-            UnityEngine.Cursor.lockState = isTerminalTarget
-                ? CursorLockMode.None
-                : CursorLockMode.Locked;
-            UnityEngine.Cursor.visible = isTerminalTarget;
+            spectatorTerminalCursor = isTerminalTarget;
+            UpdateCursorState();
         }
 
         private IEnumerator TransitionToSpectator(float delay)

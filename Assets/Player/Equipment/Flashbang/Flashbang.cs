@@ -75,15 +75,27 @@ namespace Player.Equipment.Flashbang
             ExplodeServerRpc();
         }
 
+        public override bool CanBeRemotelyActivated => CanAcceptRemoteActivation;
+
+        public override bool TryRemoteActivateServer()
+        {
+            return IsServer && CanAcceptRemoteActivation && TryExplodeServer(updateHeldPose: false);
+        }
+
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         public void ExplodeServerRpc(RpcParams rpcParams = default)
         {
-            if (!TryGetUsableHolderServer(rpcParams.Receive.SenderClientId, out _) ||
-                CurrentCharge < UseCost || Time.time < nextUseTime) return;
+            if (!TryGetUsableHolderServer(rpcParams.Receive.SenderClientId, out _)) return;
+            TryExplodeServer(updateHeldPose: true);
+        }
+
+        private bool TryExplodeServer(bool updateHeldPose)
+        {
+            if (CurrentCharge < UseCost || Time.time < nextUseTime) return false;
 
             nextUseTime = Time.time + expandDuration + fadeDuration;
             ((IChargeable)this).ModifyCharge(-UseCost);
-            UpdateRemoteHeldPose();
+            if (updateHeldPose) UpdateRemoteHeldPose();
             Vector3 origin = transform.position;
             soundProducer?.EmitSoundServer();
 
@@ -100,6 +112,7 @@ namespace Player.Equipment.Flashbang
 
             affectedEnemies.Clear();
             ExplodeClientRpc(origin);
+            return true;
         }
 
         [ClientRpc]

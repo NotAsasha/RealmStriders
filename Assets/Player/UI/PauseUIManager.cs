@@ -51,10 +51,21 @@ namespace Player.UI
             if (PlayerMovement.Instance != null)
             {
                 PlayerMovement.Instance.isPaused = false;
-                PlayerMovement.Instance.SwitchToGameplayControls();
+                bool isDead = PlayerMovement.Instance.human != null && PlayerMovement.Instance.human.isDead.Value;
+                if (isDead)
+                    PlayerMovement.Instance.SwitchToInteractionControls();
+                else
+                    PlayerMovement.Instance.SwitchToGameplayControls();
             }
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            if (CameraMovement.Instance != null)
+            {
+                CameraMovement.Instance.UpdateCursorState();
+            }
+            else
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
         }
 
         private readonly List<PlayerCard> playerCards = new();

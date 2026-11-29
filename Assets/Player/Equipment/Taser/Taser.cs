@@ -90,21 +90,37 @@ namespace Player.Equipment.Taser
             FireServerRpc(camera.transform.position, camera.transform.forward);
         }
 
+        public override bool CanBeRemotelyActivated => CanAcceptRemoteActivation;
+
+        public override bool TryRemoteActivateServer()
+        {
+            if (!IsServer || !CanAcceptRemoteActivation) return false;
+            Vector3 origin = particle != null ? particle.transform.position : transform.position;
+            Vector3 forward = transform.forward.normalized;
+            return TryFireServer(origin, forward, ignoredRoot: null, excludedFxClientId: ulong.MaxValue, updateHeldPose: false);
+        }
+
         [Rpc(SendTo.Server)]
         private void FireServerRpc(Vector3 origin, Vector3 forward, RpcParams rpc = default)
         {
             ulong sender = rpc.Receive.SenderClientId;
             if (!TryGetUsableHolderServer(sender, out var holder) ||
-                Time.time < nextServerFireTime || CurrentCharge < shotCost ||
                 !IsValidAim(holder, origin, forward, wallLayer)) return;
+
+            TryFireServer(origin, forward, holder.transform, sender, updateHeldPose: true);
+        }
+
+        private bool TryFireServer(Vector3 origin, Vector3 forward, Transform ignoredRoot, ulong excludedFxClientId, bool updateHeldPose)
+        {
+            if (Time.time < nextServerFireTime || CurrentCharge < shotCost) return false;
 
             nextServerFireTime = Time.time + cooldown;
             ((IChargeable)this).ModifyCharge(-shotCost);
-            UpdateRemoteHeldPose();
+            if (updateHeldPose) UpdateRemoteHeldPose();
             soundProducer?.EmitSoundServer();
 
             if (Physics.Raycast(origin, forward, out RaycastHit hit, maxDistance, entityLayer) &&
-                !hit.transform.IsChildOf(holder.transform) &&
+                (ignoredRoot == null || !hit.transform.IsChildOf(ignoredRoot)) &&
                 !Physics.Linecast(origin, hit.point, wallLayer, QueryTriggerInteraction.Ignore))
             {
                 var entity = hit.collider.GetComponentInParent<Entity>();
@@ -118,7 +134,8 @@ namespace Player.Equipment.Taser
                 }
             }
 
-            BroadcastShootFxClientRpc(sender);
+            BroadcastShootFxClientRpc(excludedFxClientId);
+            return true;
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]

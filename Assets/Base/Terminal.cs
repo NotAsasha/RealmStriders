@@ -76,7 +76,11 @@ namespace Base
             playerMovement.human.isDead.OnValueChanged += OnPlayerDeathStateChanged;
 
             //activate UI
-            var camera = player.GetComponentInChildren<Camera>();
+            var camera = player.GetComponentInChildren<Camera>(true);
+            if (camera == null && CameraMovement.Instance != null)
+            {
+                camera = CameraMovement.Instance.GetComponentInChildren<Camera>(true);
+            }
             if (camera != null && terminalCanvas != null)
             {
                 terminalCanvas.worldCamera = camera;
@@ -161,7 +165,7 @@ namespace Base
                    (surface.bounds.ClosestPoint(origin) - origin).sqrMagnitude <= serverInteractionReach * serverInteractionReach;
         }
 
-        public bool IsTaken() => isTaken.Value;
+        public bool IsTaken() => !IsSpawned || isTaken.Value;
         public Transform GetCameraPoint() => cameraPoint;
 
         #endregion

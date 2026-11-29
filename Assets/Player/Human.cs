@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Player.Movement;
@@ -14,25 +15,58 @@ namespace Player
         public AudioSource source;
         private PlayerMovement playerMovement;
         private Rigidbody[] ragdollBodies;
-        [SerializeField] private UI.PortalClosedNotice portalClosedNotice;
+        private Coroutine lobbySpawnTeleportRoutine;
 
         public void KillForMissionEnd(bool timeExpired)
         {
             if (!IsServer || !IsSpawned || isDead.Value) return;
             isDead.Value = true;
-            if (timeExpired) ShowPortalClosedRpc();
         }
 
-        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
-        private void ShowPortalClosedRpc()
+
+        public override void OnNetworkSpawn()
         {
-            // Mission cleanup can revive us in the same tick; keep this transient notice readable.
-            if (IsClient && IsOwner && portalClosedNotice != null) portalClosedNotice.Show();
+            base.OnNetworkSpawn();
+            if (!IsOwner || SceneManager.GetActiveScene().name != "Lobby") return;
+
+            if (GameManager.Instance != null)
+            {
+                ToSpawnPoint();
+            }
+            else
+            {
+                playerMovement?.ResetMovementState();
+                lobbySpawnTeleportRoutine = StartCoroutine(WaitForGameManagerAndTeleportToSpawn());
+            }
+        }
+
+        private IEnumerator WaitForGameManagerAndTeleportToSpawn()
+        {
+            float elapsed = 0f;
+            while (GameManager.Instance == null && elapsed < 5f)
+            {
+                if (!IsSpawned || !IsOwner || SceneManager.GetActiveScene().name != "Lobby")
+                {
+                    lobbySpawnTeleportRoutine = null;
+                    yield break;
+                }
+                elapsed += Time.unscaledDeltaTime;
+                yield return null;
+            }
+            lobbySpawnTeleportRoutine = null;
+            if (IsSpawned && IsOwner && SceneManager.GetActiveScene().name == "Lobby" && GameManager.Instance != null)
+            {
+                ToSpawnPoint();
+            }
         }
 
         public override void OnNetworkDespawn()
         {
-            if (portalClosedNotice != null) portalClosedNotice.Hide();
+            if (lobbySpawnTeleportRoutine != null)
+            {
+                StopCoroutine(lobbySpawnTeleportRoutine);
+                lobbySpawnTeleportRoutine = null;
+            }
             base.OnNetworkDespawn();
         }
 
@@ -45,8 +79,6 @@ namespace Player
             playerMovement = GetComponent<PlayerMovement>();
             ragdollBodies = animator.GetBoneTransform(HumanBodyBones.Hips).GetComponentsInChildren<Rigidbody>();
             ToggleRagdoll(false);
-
-            ToSpawnPoint();
         }
 
         private void OnEnable()
@@ -126,7 +158,7 @@ namespace Player
             StatusVisuals?.OnDeath();
             ToggleRagdoll(true);
             PlayDeathSound();
-            if (IsServer && GameManager.Instance != null) GameManager.Instance.CheckForTeamWipeServer();
+            if (IsServer && GameManager.Instance != null) GameManager.Instance.HandlePlayerDeathServer(this);
         }
         override protected void ReviveEntity()
         {

@@ -205,8 +205,11 @@ namespace Player.Movement
                 SwitchToInteractionControls();
             else
             {
-
-                SwitchToGameplayControls();
+                bool isDead = human != null && human.isDead.Value;
+                if (isDead)
+                    SwitchToInteractionControls();
+                else
+                    SwitchToGameplayControls();
             }
         }
 

@@ -41,6 +41,7 @@ namespace Base.Interactables
         }
 
         public bool IsSingleUse() => true;
+        public bool IsTaken() => !IsSpawned || !isReady.Value;
 
         public void Interact(GameObject player)
         {

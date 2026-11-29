@@ -21,6 +21,7 @@ namespace Base.Shop
 
         [SerializeField] private QuickBuy[] quickBuyButtons = Array.Empty<QuickBuy>();
         private GameManager gameManager;
+        private Coroutine bindGameManagerRoutine;
         [SerializeField] private CategorySwitch categorySwitch;
         [SerializeField] private bool provideEmergencyLeafBlower = true;
 
@@ -47,14 +48,15 @@ namespace Base.Shop
         public override void OnNetworkSpawn()
         {
             base.OnNetworkSpawn();
-            gameManager = GameManager.Instance;
-            if (categorySwitch != null) categorySwitch.Bind(gameManager);
-            if (gameManager != null)
+            if (GameManager.Instance != null)
             {
-                gameManager.teamMoney.OnValueChanged += RefreshQuickBuyButtons;
-                gameManager.teamRating.OnValueChanged += RefreshQuickBuyButtons;
+                BindGameManager(GameManager.Instance);
             }
-            RefreshQuickBuyButtons(0, 0);
+            else
+            {
+                BindGameManager(null);
+                bindGameManagerRoutine = StartCoroutine(WaitForGameManagerAndBind());
+            }
             if (IsServer)
             {
                 StartCoroutine(DelayedInitialCheck());
@@ -70,15 +72,48 @@ namespace Base.Shop
 
         public override void OnNetworkDespawn()
         {
-            if (categorySwitch != null) categorySwitch.Bind(null);
-            if (gameManager != null)
+            if (bindGameManagerRoutine != null)
+            {
+                StopCoroutine(bindGameManagerRoutine);
+                bindGameManagerRoutine = null;
+            }
+            BindGameManager(null);
+            base.OnNetworkDespawn();
+        }
+
+        private void BindGameManager(GameManager manager)
+        {
+            if (gameManager != null && gameManager != manager)
             {
                 gameManager.teamMoney.OnValueChanged -= RefreshQuickBuyButtons;
                 gameManager.teamRating.OnValueChanged -= RefreshQuickBuyButtons;
             }
-            gameManager = null;
+
+            gameManager = manager;
+            if (categorySwitch != null) categorySwitch.Bind(gameManager);
+            if (gameManager != null)
+            {
+                gameManager.teamMoney.OnValueChanged -= RefreshQuickBuyButtons;
+                gameManager.teamRating.OnValueChanged -= RefreshQuickBuyButtons;
+                gameManager.teamMoney.OnValueChanged += RefreshQuickBuyButtons;
+                gameManager.teamRating.OnValueChanged += RefreshQuickBuyButtons;
+            }
             RefreshQuickBuyButtons(0, 0);
-            base.OnNetworkDespawn();
+        }
+
+        private System.Collections.IEnumerator WaitForGameManagerAndBind()
+        {
+            while (GameManager.Instance == null)
+            {
+                if (!IsSpawned)
+                {
+                    bindGameManagerRoutine = null;
+                    yield break;
+                }
+                yield return null;
+            }
+            bindGameManagerRoutine = null;
+            if (IsSpawned) BindGameManager(GameManager.Instance);
         }
 
         private void RefreshQuickBuyButtons(int previous, int current)

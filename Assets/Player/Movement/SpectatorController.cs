@@ -32,6 +32,9 @@ namespace Player.Movement
         private int currentIndex = 0;
         private bool isSpectating = false;
 
+        public bool IsSpectating => isSpectating;
+        private bool IsPaused => PlayerMovement.Instance != null && PlayerMovement.Instance.isPaused;
+
         // Для орбітальної камери навколо гравців
         private float orbitX, orbitY;
 
@@ -123,7 +126,7 @@ namespace Player.Movement
 
         private void Update()
         {
-            if (!isSpectating || targets.Count == 0) return;
+            if (!isSpectating || targets.Count == 0 || IsPaused || Keyboard.current == null) return;
 
             // Перемикання цілей клавішами A/D.
             if (Keyboard.current.dKey.wasPressedThisFrame)
@@ -152,18 +155,24 @@ namespace Player.Movement
             if (currentTarget.Type == SpectatorTargetType.Terminal)
             {
                 // Жорстка прив'язка до монітора термінала
-                SetCursorForTarget(true);
+                if (!IsPaused) SetCursorForTarget(true);
                 camTransform.position = Vector3.Lerp(camTransform.position, currentTarget.Transform.position, Time.deltaTime * followSmoothness);
                 camTransform.rotation = Quaternion.Slerp(camTransform.rotation, currentTarget.Transform.rotation, Time.deltaTime * followSmoothness);
             }
             else if (currentTarget.Type == SpectatorTargetType.Player)
             {
                 // Орбітальна камера навколо живого гравця (3-я особа)
-                SetCursorForTarget(false);
-                Vector2 lookInput = Mouse.current.delta.ReadValue();
-                orbitX += lookInput.x * mouseSensitivity * 0.1f;
-                orbitY -= lookInput.y * mouseSensitivity * 0.1f;
-                orbitY = Mathf.Clamp(orbitY, -20f, 80f);
+                if (!IsPaused)
+                {
+                    SetCursorForTarget(false);
+                    if (Mouse.current != null)
+                    {
+                        Vector2 lookInput = Mouse.current.delta.ReadValue();
+                        orbitX += lookInput.x * mouseSensitivity * 0.1f;
+                        orbitY -= lookInput.y * mouseSensitivity * 0.1f;
+                        orbitY = Mathf.Clamp(orbitY, -20f, 80f);
+                    }
+                }
 
                 Quaternion rotation = Quaternion.Euler(orbitY, orbitX, 0);
                 Vector3 targetPosition = currentTarget.Transform.position + Vector3.up * 1.5f; // Рівень плечей/голови

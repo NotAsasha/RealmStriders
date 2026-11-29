@@ -50,6 +50,16 @@ namespace Player.Equipment.Sprinkler
             if (IsSpawned && IsClient) ToggleServerRpc();
         }
 
+        public override bool CanBeRemotelyActivated => CanAcceptRemoteActivation;
+
+        public override bool TryRemoteActivateServer()
+        {
+            if (!IsServer || !CanAcceptRemoteActivation) return false;
+            isOn.Value = !isOn.Value;
+            nextSprayTime = Time.time;
+            return true;
+        }
+
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         private void ToggleServerRpc(RpcParams rpc = default)
         {

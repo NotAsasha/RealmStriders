@@ -17,8 +17,8 @@ public class GameManager : NetworkBehaviour
 {
     public Vector3 spawnPoint = new(0f, -48f, 0f);
     public float baseRadius = 20f;
-    public int defaultMissionTime = 360;
-    public int maxTimeSpread = 120;
+    public int defaultMissionTime = 720;
+    public int maxTimeSpread = 240;
 
     public NetworkVariable<int> teamRating = new(3, writePerm: NetworkVariableWritePermission.Server);
     public NetworkVariable<int> lossRating = new(0, writePerm: NetworkVariableWritePermission.Server);
@@ -47,6 +47,8 @@ public class GameManager : NetworkBehaviour
 
     private EnemySpawner spawner;
     private Coroutine stopMissionRoutine;
+    private readonly Dictionary<ulong, Coroutine> lobbyRespawnRoutines = new();
+    private const float LobbyRespawnDelay = 5f;
     private readonly List<Enemy.Enemy> missionTargets = new();
     private int capturedTargetCount;
     private bool missionEnemiesReady;
@@ -78,6 +80,11 @@ public class GameManager : NetworkBehaviour
                 NetworkManager.SceneManager.OnUnloadEventCompleted += OnMissionTransitionCompleted;
             }
         }
+        if (IsClient && !IsServer && NetworkManager.SceneManager != null)
+        {
+            NetworkManager.SceneManager.OnLoadComplete += OnClientSceneLoaded;
+            NetworkManager.SceneManager.OnUnloadComplete += OnClientSceneUnloaded;
+        }
         // Initial synchronization via ReadField does not fire OnValueChanged in Netcode.
         // Explicitly trigger OnValueChanged on spawn so UI and listeners receive synced values.
         teamMoney.OnValueChanged?.Invoke(teamMoney.Value, teamMoney.Value);
@@ -91,10 +98,13 @@ public class GameManager : NetworkBehaviour
         if (NetworkManager != null) NetworkManager.OnClientDisconnectCallback -= OnClientDisconnected;
         if (stopMissionRoutine != null) StopCoroutine(stopMissionRoutine);
         stopMissionRoutine = null;
+        CancelAllLobbyRespawns();
         ClearMissionTargets();
         if (NetworkManager != null && NetworkManager.SceneManager != null)
         {
             NetworkManager.SceneManager.OnLoadComplete -= OnSceneLoaded;
+            NetworkManager.SceneManager.OnLoadComplete -= OnClientSceneLoaded;
+            NetworkManager.SceneManager.OnUnloadComplete -= OnClientSceneUnloaded;
             NetworkManager.SceneManager.OnLoadEventCompleted -= OnMissionTransitionCompleted;
             NetworkManager.SceneManager.OnUnloadEventCompleted -= OnMissionTransitionCompleted;
         }
@@ -145,12 +155,13 @@ public class GameManager : NetworkBehaviour
 
     private void OnClientDisconnected(ulong clientId)
     {
+        CancelLobbyRespawn(clientId);
         if (hasStartedMission.Value) CheckForTeamWipeServer(clientId);
     }
 
     public void CheckForTeamWipeServer(ulong? departingClientId = null)
     {
-        if (!IsSpawned || !IsServer || NetworkManager.ShutdownInProgress || IsResolvingMission) return;
+        if (!IsSpawned || !IsServer || NetworkManager.ShutdownInProgress || IsResolvingMission || !hasStartedMission.Value) return;
         foreach (var client in NetworkManager.ConnectedClientsList)
         {
             if (client.ClientId != departingClientId && client.PlayerObject != null &&
@@ -174,6 +185,7 @@ public class GameManager : NetworkBehaviour
 
         //Spawn Monsters
 
+        CancelAllLobbyRespawns();
         RevivePlayers();
 
         //Stop Lobby Connections
@@ -193,22 +205,12 @@ public class GameManager : NetworkBehaviour
 
     private void BeginStopMission(bool timeExpired, bool teamWiped = false)
     {
-        if (!IsServer) return;
-        if (stopMissionRoutine != null) return;
+        if (!IsServer || !hasStartedMission.Value || stopMissionRoutine != null) return;
         stopMissionRoutine = StartCoroutine(StopMissionClock(timeExpired, teamWiped));
     }
 
     private IEnumerator StopMissionClock(bool timeExpired, bool teamWiped)
     {
-        //revive if died in lobby
-        if (!hasStartedMission.Value)
-        {
-            yield return new WaitForSeconds(5f);
-            RevivePlayers();
-            stopMissionRoutine = null;
-            yield break;
-        }
-
         bool returnedToBase = !teamWiped && HasLivingPlayerAtBase();
         bool missionSuccessful = missionEnemiesReady && missionTargets.Count == dangerLevels.Length &&
             CampaignProgression.IsMissionSuccessful(dangerLevels.Length, capturedTargetCount, returnedToBase);
@@ -259,19 +261,77 @@ public class GameManager : NetworkBehaviour
     {
         foreach (var player in NetworkManager.Singleton.ConnectedClientsList)
         {
-            if (player.PlayerObject == null) continue;
-
-            Debug.Log($"---Mission: Reviving player: {player.ClientId}");
-            if (player.PlayerObject.TryGetComponent<Human>(out var human))
-            {
-                if (human.isDead.Value)
-                {
-                    human.isDead.Value = false;
-                    human.Teleport(spawnPoint);
-                }
-                human.entityHealth.Value = human.dangerLevel;
-            }
+            RevivePlayer(player);
         }
+    }
+
+    private void RevivePlayer(NetworkClient player)
+    {
+        if (player == null || player.PlayerObject == null) return;
+
+        Debug.Log($"---Mission: Reviving player: {player.ClientId}");
+        if (player.PlayerObject.TryGetComponent<Human>(out var human))
+        {
+            if (human.isDead.Value)
+            {
+                human.isDead.Value = false;
+                human.Teleport(spawnPoint);
+            }
+            human.entityHealth.Value = human.dangerLevel;
+        }
+    }
+
+    public void HandlePlayerDeathServer(Human human)
+    {
+        if (!IsSpawned || !IsServer || NetworkManager.ShutdownInProgress || human == null || !human.IsSpawned) return;
+        if (!hasStartedMission.Value)
+        {
+            if (IsResolvingMission) return;
+            ScheduleLobbyRespawnServer(human.OwnerClientId);
+        }
+        else
+        {
+            CheckForTeamWipeServer();
+        }
+    }
+
+    private void ScheduleLobbyRespawnServer(ulong clientId)
+    {
+        CancelLobbyRespawn(clientId);
+        lobbyRespawnRoutines[clientId] = StartCoroutine(LobbyRespawnRoutine(clientId));
+    }
+
+    private IEnumerator LobbyRespawnRoutine(ulong clientId)
+    {
+        yield return new WaitForSeconds(LobbyRespawnDelay);
+        lobbyRespawnRoutines.Remove(clientId);
+        if (!IsSpawned || !IsServer || NetworkManager == null || NetworkManager.ShutdownInProgress ||
+            hasStartedMission.Value || IsResolvingMission)
+        {
+            yield break;
+        }
+        if (NetworkManager.Singleton.ConnectedClients.TryGetValue(clientId, out var client))
+        {
+            RevivePlayer(client);
+        }
+    }
+
+    private void CancelLobbyRespawn(ulong clientId)
+    {
+        if (lobbyRespawnRoutines.TryGetValue(clientId, out Coroutine routine))
+        {
+            if (routine != null) StopCoroutine(routine);
+            lobbyRespawnRoutines.Remove(clientId);
+        }
+    }
+
+    private void CancelAllLobbyRespawns()
+    {
+        foreach (var routine in lobbyRespawnRoutines.Values)
+        {
+            if (routine != null) StopCoroutine(routine);
+        }
+        lobbyRespawnRoutines.Clear();
     }
 
     [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
@@ -414,14 +474,52 @@ public class GameManager : NetworkBehaviour
         TryUnlockEndReturn();
     }
 
-    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
-    private void UpdateLocalSceneRpc(string sceneName) {
-        Scene loadedScene = SceneManager.GetSceneByName(sceneName);
-        if (loadedScene.IsValid())
+    private void ApplyMissionSceneActive(Scene loadedScene)
+    {
+        if (!loadedScene.IsValid() || !loadedScene.isLoaded) return;
+        missionScene = loadedScene;
+        if (SceneManager.GetActiveScene() != loadedScene)
         {
-            missionScene = loadedScene;
+            SceneManager.SetActiveScene(loadedScene);
         }
         DynamicGI.UpdateEnvironment();
+    }
+
+    private void RestoreLobbySceneActive()
+    {
+        missionScene = default;
+        Scene lobbyScene = SceneManager.GetSceneByName("Lobby");
+        if (lobbyScene.IsValid() && lobbyScene.isLoaded && SceneManager.GetActiveScene() != lobbyScene)
+        {
+            SceneManager.SetActiveScene(lobbyScene);
+        }
+        DynamicGI.UpdateEnvironment();
+    }
+
+    private void OnClientSceneLoaded(ulong clientId, string sceneName, LoadSceneMode mode)
+    {
+        if (!IsClient || IsServer || clientId != NetworkManager.LocalClientId ||
+            mode != LoadSceneMode.Additive || sceneName == "Lobby") return;
+        ApplyMissionSceneActive(SceneManager.GetSceneByName(sceneName));
+    }
+
+    private void OnClientSceneUnloaded(ulong clientId, string sceneName)
+    {
+        if (!IsClient || IsServer || clientId != NetworkManager.LocalClientId) return;
+        if ((missionScene.IsValid() && missionScene.name == sceneName) || sceneName != "Lobby")
+        {
+            RestoreLobbySceneActive();
+        }
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+    private void UpdateLocalSceneRpc(string sceneName)
+    {
+        Scene loadedScene = SceneManager.GetSceneByName(sceneName);
+        if (loadedScene.IsValid() && loadedScene.isLoaded)
+        {
+            ApplyMissionSceneActive(loadedScene);
+        }
     }
 
     private void KillEnemies()
@@ -559,7 +657,7 @@ public class GameManager : NetworkBehaviour
                 Debug.LogError($"Could not unload mission scene {currentSceneName}: {status}.");
         }
         currentSceneName = null;
-        missionScene = default;
+        RestoreLobbySceneActive();
     }
 
     #endregion

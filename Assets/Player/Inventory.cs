@@ -316,6 +316,19 @@ namespace Player
             return items != null && IsValidSlot(slot) ? items[slot] : null;
         }
 
+        public bool HasEmptySlot
+        {
+            get
+            {
+                if (items == null) return false;
+                for (int i = 0; i < items.Length; i++)
+                {
+                    if (items[i] == null) return true;
+                }
+                return false;
+            }
+        }
+
         public void ToggleUI(bool isActive)
         {
             if (hideCoroutine != null)

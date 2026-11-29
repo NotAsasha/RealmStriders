@@ -105,7 +105,11 @@ namespace Player.Equipment.Teleporter
                 return;
             }
 
-            if (!TryGetDestination(human.transform.position, out Vector3 destination))
+            float footOffset = human.characterController != null
+                ? (human.characterController.height * 0.5f - human.characterController.center.y + 0.05f)
+                : 1.05f;
+
+            if (!TryGetDestination(human.transform.position, footOffset, out Vector3 destination))
             {
                 return;
             }
@@ -126,11 +130,7 @@ namespace Player.Equipment.Teleporter
             }
 
             PlayDetachedVfx(useVfx, origin);
-            if (destinationVfx != null)
-            {
-                destinationVfx.transform.position = destination;
-                PlayDetachedVfx(destinationVfx, destination);
-            }
+            PlayDetachedVfx(destinationVfx, destination);
 
             if (teleportSound != null)
             {
@@ -147,13 +147,13 @@ namespace Player.Equipment.Teleporter
         {
             if (particle == null) return;
 
-            particle.transform.SetParent(null, true);
-            particle.transform.position = position;
-            particle.Play(true);
-            Object.Destroy(particle.gameObject, 1.5f);
+            ParticleSystem instance = Object.Instantiate(particle, position, particle.transform.rotation);
+            instance.gameObject.SetActive(true);
+            instance.Play(true);
+            Object.Destroy(instance.gameObject, 1.5f);
         }
 
-        private bool TryGetDestination(Vector3 origin, out Vector3 destination)
+        private bool TryGetDestination(Vector3 origin, float footOffset, out Vector3 destination)
         {
             destination = default;
             Enemy.EnemySpawner spawner = GameManager.Instance.GetComponent<Enemy.EnemySpawner>();
@@ -187,7 +187,7 @@ namespace Player.Equipment.Teleporter
                     continue;
                 }
 
-                destination = hit.position;
+                destination = hit.position + Vector3.up * footOffset;
                 return true;
             }
 
@@ -197,29 +197,34 @@ namespace Player.Equipment.Teleporter
 
         private bool IsDestinationClear(Vector3 position)
         {
-            const float capsuleRadius = 0.35f;
-            const float capsuleHeight = 1.75f;
-            Vector3 bottom = position + Vector3.up * capsuleRadius;
-            Vector3 top = position + Vector3.up * (capsuleHeight - capsuleRadius);
+            const float capsuleRadius = 0.45f;
+            const float capsuleHeight = 1.95f;
+            const float groundClearance = 0.35f;
+            float radius = Mathf.Clamp(capsuleRadius + Mathf.Min(destinationClearance, 0.15f), 0.35f, 0.5f);
+            Vector3 bottom = position + Vector3.up * (radius + groundClearance);
+            Vector3 top = position + Vector3.up * Mathf.Max(capsuleHeight - radius, radius + groundClearance);
             int hitCount = Physics.OverlapCapsuleNonAlloc(
                 bottom,
                 top,
-                capsuleRadius + destinationClearance,
+                radius,
                 destinationHits,
                 destinationObstacles,
                 QueryTriggerInteraction.Ignore);
 
+            bool clear = true;
             for (int i = 0; i < hitCount; i++)
             {
                 Collider collider = destinationHits[i];
                 destinationHits[i] = null;
-                if (collider != null && !collider.gameObject.isStatic)
+                if (collider == null || collider.isTrigger || collider is TerrainCollider)
                 {
-                    return false;
+                    continue;
                 }
+
+                clear = false;
             }
 
-            return true;
+            return clear;
         }
 
     }

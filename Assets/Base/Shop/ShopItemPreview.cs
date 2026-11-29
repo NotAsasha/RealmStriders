@@ -1,3 +1,4 @@
+using Player.Movement;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
@@ -7,6 +8,9 @@ namespace Base.Shop
 {
     public sealed class ShopItemPreview : MonoBehaviour
     {
+        private const float MaxPreviewDistanceSqr = 30f * 30f;
+        private static int nextSceneId;
+
         [SerializeField] private Canvas shopCanvas;
         [SerializeField, Min(1f)] private float degreesPerSecond = 22f;
         [SerializeField, Min(1f)] private Vector2 imageSize = new(100, 100);
@@ -24,12 +28,14 @@ namespace Base.Shop
             if (meshPrefab == null || image == null) return;
             Hide(output);
             EnsureRig();
+            EnsureRenderTexture();
             model = Instantiate(meshPrefab, pivot, false);
             pivot.localRotation = Quaternion.Euler(0f, -25f, 0f);
             output = image;
             output.texture = texture;
             output.color = new Color(1f, 1f, 1f, 0f);
             elapsed = 0f;
+            if (ShouldRenderPreview() && previewCamera != null) previewCamera.Render();
         }
 
         public void Hide(RawImage image)
@@ -44,9 +50,18 @@ namespace Base.Shop
 
         private void EnsureRig()
         {
-            if (rig != null) return;
+            if (rig != null && previewCamera != null && previewScene.IsValid() && previewScene.isLoaded)
+            {
+                EnsureRenderTexture();
+                return;
+            }
+            if (rig != null)
+            {
+                Destroy(rig);
+                rig = null;
+            }
             // Mesh-only assets keep previews independent of item physics and NGO.
-            previewScene = SceneManager.CreateScene("Shop preview " + GetInstanceID());
+            previewScene = SceneManager.CreateScene("Shop preview " + (++nextSceneId));
             rig = new GameObject("Shop preview rig");
             SceneManager.MoveGameObjectToScene(rig, previewScene);
             rig.transform.position = new Vector3(0f, -10000f, 0f);
@@ -66,16 +81,44 @@ namespace Base.Shop
             previewCamera.orthographicSize = 1.35f;
             previewCamera.nearClipPlane = .1f;
             previewCamera.farClipPlane = 10f;
+            previewCamera.depth = -100f;
             previewCamera.allowHDR = false;
             var data = cameraObject.AddComponent<UniversalAdditionalCameraData>();
             data.renderPostProcessing = false;
             data.renderShadows = false;
             data.volumeLayerMask = 0;
-            texture = new RenderTexture((int)imageSize.x, (int)imageSize.y, 24, RenderTextureFormat.ARGB32) { name = "Shop item preview" };
-            texture.Create();
-            previewCamera.targetTexture = texture;
+            EnsureRenderTexture();
             AddLight(new Vector3(35f, -30f, 0f), 1.8f);
             AddLight(new Vector3(20f, 140f, 0f), 1.2f);
+        }
+
+        private void EnsureRenderTexture()
+        {
+            int width = Mathf.Max(1, (int)imageSize.x);
+            int height = Mathf.Max(1, (int)imageSize.y);
+            if (texture == null)
+            {
+                texture = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) { name = "Shop item preview" };
+            }
+            if (!texture.IsCreated())
+            {
+                texture.Create();
+            }
+            if (previewCamera != null && previewCamera.targetTexture != texture)
+            {
+                previewCamera.targetTexture = texture;
+            }
+        }
+
+        private bool ShouldRenderPreview()
+        {
+            if (output == null || !output.isActiveAndEnabled) return false;
+            if (shopCanvas != null && shopCanvas.worldCamera != null) return true;
+            if (CameraMovement.Instance != null)
+            {
+                return (CameraMovement.Instance.transform.position - transform.position).sqrMagnitude <= MaxPreviewDistanceSqr;
+            }
+            return true;
         }
 
         private void AddLight(Vector3 rotation, float intensity)
@@ -93,7 +136,12 @@ namespace Base.Shop
         private void LateUpdate()
         {
             if (previewCamera == null) return;
-            bool visible = output != null && output.isActiveAndEnabled && shopCanvas.worldCamera != null;
+            bool visible = ShouldRenderPreview();
+            if (visible)
+            {
+                EnsureRenderTexture();
+                if (output.texture != texture) output.texture = texture;
+            }
             previewCamera.enabled = visible;
             if (!visible) return;
             pivot.Rotate(Vector3.up, degreesPerSecond * Time.unscaledDeltaTime, Space.Self);

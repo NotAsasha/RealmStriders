@@ -110,11 +110,7 @@ namespace Player.Equipment.Teleporter
             }
 
             PlayDetachedVfx(useVfx, origin);
-            if (destinationVfx != null)
-            {
-                destinationVfx.transform.position = destination;
-                PlayDetachedVfx(destinationVfx, destination);
-            }
+            PlayDetachedVfx(destinationVfx, destination);
 
             if (teleportSound != null)
             {
@@ -130,10 +126,10 @@ namespace Player.Equipment.Teleporter
         {
             if (particle == null) return;
 
-            particle.transform.SetParent(null, true);
-            particle.transform.position = position;
-            particle.Play(true);
-            Object.Destroy(particle.gameObject, 1.5f);
+            ParticleSystem instance = Object.Instantiate(particle, position, particle.transform.rotation);
+            instance.gameObject.SetActive(true);
+            instance.Play(true);
+            Object.Destroy(instance.gameObject, 1.5f);
         }
     }
 }

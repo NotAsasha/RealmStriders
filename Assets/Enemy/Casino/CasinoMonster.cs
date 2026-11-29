@@ -32,6 +32,8 @@ namespace Enemy.Casino
 
         private Transform[] legsTargets = new Transform[4];
         private Vector3[] currentTargets = new Vector3[4];
+        private RigBuilder rigBuilder;
+        private BoneRenderer boneRenderer;
 
 
 
@@ -51,11 +53,24 @@ namespace Enemy.Casino
         {
             animator = casinoAnimator;
             base.Awake();
-            animator.speed = 0f;
+            rigBuilder = GetComponentInChildren<RigBuilder>(true);
+            boneRenderer = GetComponentInChildren<BoneRenderer>(true);
+            if (boneRenderer != null) boneRenderer.enabled = false;
             //rig.weight = 0f;
 
-            if (!isStatic)
+            if (isStatic)
             {
+                if (animator != null)
+                {
+                    animator.speed = 0f;
+                    animator.Update(0f);
+                    animator.enabled = false;
+                }
+                if (rigBuilder != null) rigBuilder.enabled = false;
+            }
+            else
+            {
+                if (animator != null) animator.speed = 0f;
                 isSpawned = true;
                 StartCoroutine(WakeAnimation());
             }
@@ -106,7 +121,11 @@ namespace Enemy.Casino
         private IEnumerator WakeAnimation()
         {
             Debug.Log($"---CasinoMonster: Waking up");
-            animator.speed = 1f;
+            if (animator != null)
+            {
+                animator.enabled = true;
+                animator.speed = 1f;
+            }
             //rig.weight = 1f;
     
             yield return new WaitForSeconds(4f);
@@ -123,7 +142,11 @@ namespace Enemy.Casino
                 legsTargets[i] = newTarget.transform;
                 currentTargets[i] = newTarget.transform.position;
             }
-            GetComponentInChildren<RigBuilder>().Build();
+            if (rigBuilder != null)
+            {
+                rigBuilder.enabled = true;
+                rigBuilder.Build();
+            }
 
             if (IsServer)
             {

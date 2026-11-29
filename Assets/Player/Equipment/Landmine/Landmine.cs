@@ -38,7 +38,16 @@ namespace Player.Equipment.Landmine
             if (IsClient && IsSpawned) ExplodeServerRpc();
         }
 
-        public bool IsTaken() => isCurrentlyHeld || isTriggered.Value;
+        public override bool CanBeRemotelyActivated => CanAcceptRemoteActivation;
+
+        public override bool TryRemoteActivateServer()
+        {
+            if (!IsServer || !CanAcceptRemoteActivation) return false;
+            ExplodeServer();
+            return true;
+        }
+
+        public override bool IsTaken() => base.IsTaken() || isTriggered.Value;
 
         private void UpdateIndicator(bool _, bool triggered)
         {
