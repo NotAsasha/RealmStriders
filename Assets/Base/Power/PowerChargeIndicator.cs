@@ -49,6 +49,12 @@ namespace Base.BaseUpgrader
 
             if (arrow == null) return;
 
+            if (Mathf.Abs(currentRotationX - targetRotationX) < 0.001f &&
+                Mathf.Abs(rotationVelocity) < 0.001f)
+            {
+                return;
+            }
+
             currentRotationX = Mathf.SmoothDamp(
                 currentRotationX,
                 targetRotationX,

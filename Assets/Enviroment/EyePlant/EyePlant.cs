@@ -17,8 +17,13 @@ public class EyePlant : MonoBehaviour
             eyeTarget = eye.position + transform.forward * 5f;
     }
 
+    private const float MaxActiveDistanceSqr = 35f * 35f;
+
     protected void Update()
     {
+        Player.Movement.CameraMovement cam = Player.Movement.CameraMovement.Instance;
+        if (cam != null && (cam.transform.position - transform.position).sqrMagnitude > MaxActiveDistanceSqr) return;
+
         TurnEye();
 
         lookTimer -= Time.deltaTime;
@@ -55,7 +60,10 @@ public class EyePlant : MonoBehaviour
             if (direction != Vector3.zero)
             {
                 Quaternion targetRotation = Quaternion.LookRotation(direction);
-                eye.rotation = Quaternion.Slerp(eye.rotation, targetRotation, rotationSpeed * Time.deltaTime);
+                if (Quaternion.Angle(eye.rotation, targetRotation) > 0.05f)
+                {
+                    eye.rotation = Quaternion.Slerp(eye.rotation, targetRotation, rotationSpeed * Time.deltaTime);
+                }
             }
         }
     }

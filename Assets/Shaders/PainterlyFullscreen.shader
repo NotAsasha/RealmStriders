@@ -92,21 +92,56 @@ Shader "Game/Post Processing/Painterly Fullscreen"
                     sums[index] = float3(0, 0, 0);
                     moments[index] = float2(0, 0);
                 }
-                // Four overlapping 3x3 regions share a fixed 5x5 footprint.
-                // Low-variance regions flatten texture without averaging across silhouettes.
-                [unroll]
-                for (int y = -2; y <= 2; y++)
+
+                float centerLum = Luma(original.rgb);
+                float2 centerMoment = float2(centerLum, centerLum * centerLum);
+                float invRegionSamples;
+
+                UNITY_BRANCH
+                if (_StrokeRadius <= 2.5)
                 {
+                    // Compact 3x3 shared footprint (8 neighbor fetches + center) for subtle brush radii.
+                    float2 compactStepUV = stepUV * 1.5;
+                    invRegionSamples = 0.25;
                     [unroll]
-                    for (int x = -2; x <= 2; x++)
+                    for (int y3 = -1; y3 <= 1; y3++)
                     {
-                        float3 color = ReadColor(uv + (axisX * x + axisY * y) * stepUV).rgb;
-                        float lum = Luma(color);
-                        float2 moment = float2(lum, lum * lum);
-                        if (x <= 0 && y <= 0) { sums[0] += color; moments[0] += moment; }
-                        if (x >= 0 && y <= 0) { sums[1] += color; moments[1] += moment; }
-                        if (x <= 0 && y >= 0) { sums[2] += color; moments[2] += moment; }
-                        if (x >= 0 && y >= 0) { sums[3] += color; moments[3] += moment; }
+                        [unroll]
+                        for (int x3 = -1; x3 <= 1; x3++)
+                        {
+                            float3 color = (x3 == 0 && y3 == 0)
+                                ? original.rgb
+                                : ReadColor(uv + (axisX * x3 + axisY * y3) * compactStepUV).rgb;
+                            float lum = (x3 == 0 && y3 == 0) ? centerLum : Luma(color);
+                            float2 moment = (x3 == 0 && y3 == 0) ? centerMoment : float2(lum, lum * lum);
+                            if (x3 <= 0 && y3 <= 0) { sums[0] += color; moments[0] += moment; }
+                            if (x3 >= 0 && y3 <= 0) { sums[1] += color; moments[1] += moment; }
+                            if (x3 <= 0 && y3 >= 0) { sums[2] += color; moments[2] += moment; }
+                            if (x3 >= 0 && y3 >= 0) { sums[3] += color; moments[3] += moment; }
+                        }
+                    }
+                }
+                else
+                {
+                    // Four overlapping 3x3 regions share a fixed 5x5 footprint.
+                    // Low-variance regions flatten texture without averaging across silhouettes.
+                    invRegionSamples = 1.0 / 9.0;
+                    [unroll]
+                    for (int y = -2; y <= 2; y++)
+                    {
+                        [unroll]
+                        for (int x = -2; x <= 2; x++)
+                        {
+                            float3 color = (x == 0 && y == 0)
+                                ? original.rgb
+                                : ReadColor(uv + (axisX * x + axisY * y) * stepUV).rgb;
+                            float lum = (x == 0 && y == 0) ? centerLum : Luma(color);
+                            float2 moment = (x == 0 && y == 0) ? centerMoment : float2(lum, lum * lum);
+                            if (x <= 0 && y <= 0) { sums[0] += color; moments[0] += moment; }
+                            if (x >= 0 && y <= 0) { sums[1] += color; moments[1] += moment; }
+                            if (x <= 0 && y >= 0) { sums[2] += color; moments[2] += moment; }
+                            if (x >= 0 && y >= 0) { sums[3] += color; moments[3] += moment; }
+                        }
                     }
                 }
 
@@ -115,12 +150,12 @@ Shader "Game/Post Processing/Painterly Fullscreen"
                 [unroll]
                 for (int region = 0; region < 4; region++)
                 {
-                    float2 m = moments[region] / 9.0;
+                    float2 m = moments[region] * invRegionSamples;
                     float variance = max(0.0, m.y - m.x * m.x);
                     // Continuous weights avoid abrupt quadrant switches as the camera moves.
                     float weight = rcp(1.0 + variance * 8000.0);
                     weight *= weight;
-                    painted += sums[region] / 9.0 * weight;
+                    painted += sums[region] * invRegionSamples * weight;
                     totalWeight += weight;
                 }
                 painted /= max(totalWeight, 1e-8);

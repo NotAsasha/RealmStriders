@@ -15,9 +15,14 @@ namespace Player.Equipment.Landmine
 
         [SerializeField] private Renderer indicator;
 
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+
         private SoundProducer soundProducer;
         private readonly HashSet<Entity> affectedEntities = new();
         private readonly NetworkVariable<bool> isTriggered = new(false);
+        private MaterialPropertyBlock indicatorBlock;
+        private Collider[] hitBuffer = new Collider[24];
 
         public override void OnNetworkSpawn()
         {
@@ -51,7 +56,19 @@ namespace Player.Equipment.Landmine
 
         private void UpdateIndicator(bool _, bool triggered)
         {
-            if (triggered && indicator != null) indicator.material.color = Color.green;
+            if (indicator == null) return;
+
+            if (!triggered)
+            {
+                indicator.SetPropertyBlock(null);
+                return;
+            }
+
+            indicatorBlock ??= new MaterialPropertyBlock();
+            indicator.GetPropertyBlock(indicatorBlock);
+            indicatorBlock.SetColor(BaseColorId, Color.green);
+            indicatorBlock.SetColor(ColorId, Color.green);
+            indicator.SetPropertyBlock(indicatorBlock);
         }
 
         public void OnColliderEnter(GameObject collider)
@@ -81,10 +98,27 @@ namespace Player.Equipment.Landmine
         {
             soundProducer?.EmitSoundServer(1);
             affectedEntities.Clear();
-            Collider[] hits = Physics.OverlapSphere(transform.position, explosionRadius, entityLayer, QueryTriggerInteraction.Collide);
-            foreach (Collider collider in hits)
+            int count = Physics.OverlapSphereNonAlloc(
+                transform.position,
+                explosionRadius,
+                hitBuffer,
+                entityLayer,
+                QueryTriggerInteraction.Collide);
+            while (count == hitBuffer.Length)
             {
-                ApplyDamage(collider);
+                System.Array.Resize(ref hitBuffer, hitBuffer.Length * 2);
+                count = Physics.OverlapSphereNonAlloc(
+                    transform.position,
+                    explosionRadius,
+                    hitBuffer,
+                    entityLayer,
+                    QueryTriggerInteraction.Collide);
+            }
+            for (int i = 0; i < count; i++)
+            {
+                Collider collider = hitBuffer[i];
+                hitBuffer[i] = null;
+                if (collider != null) ApplyDamage(collider);
             }
             affectedEntities.Clear();
 

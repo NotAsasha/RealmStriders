@@ -20,6 +20,8 @@ namespace Enemy
         bool continuousNoisePersistent;
         float lastNoiseRefreshTime = float.NegativeInfinity;
         float nextContinuousNoiseTime;
+        private Collider[] hitColliders = new Collider[32];
+        private readonly HashSet<Enemy> luredInTick = new();
 
         public void EmitSoundServer(int soundIndex = 0, bool singleLure = false)
         {
@@ -80,16 +82,32 @@ namespace Enemy
 
         private void LureEnemies(Vector3 position, bool singleLure)
         {
-            Collider[] entities = Physics.OverlapSphere(position, soundRadius, entityLayer);
-            foreach (Collider entity in entities)
+            int count = Physics.OverlapSphereNonAlloc(position, soundRadius, hitColliders, entityLayer);
+            while (count == hitColliders.Length)
             {
-                if (entity.gameObject == gameObject) continue;
+                System.Array.Resize(ref hitColliders, hitColliders.Length * 2);
+                count = Physics.OverlapSphereNonAlloc(position, soundRadius, hitColliders, entityLayer);
+            }
+
+            luredInTick.Clear();
+            for (int i = 0; i < count; i++)
+            {
+                Collider entity = hitColliders[i];
+                hitColliders[i] = null;
+                if (entity == null || entity.gameObject == gameObject) continue;
 
                 var enemy = entity.GetComponentInParent<Enemy>();
-                if (enemy != null)
+                if (enemy != null && luredInTick.Add(enemy))
                 {
                     enemy.Lure(position);
-                    if (singleLure) return;
+                    if (singleLure)
+                    {
+                        for (int j = i + 1; j < count; j++)
+                        {
+                            hitColliders[j] = null;
+                        }
+                        break;
+                    }
                 }
             }
         }

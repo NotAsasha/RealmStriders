@@ -169,7 +169,9 @@ and [ceiling clock authoring](CONTENT_PIPELINE.md#tutorial-ceiling-clock).
 - `PortalCamera` disables rendering while hidden, outside view/range or
   throttled by the Performant distance check. The behaviour stays active to
   wake its Camera and keeps the previous render texture. `PortalManager`
-  creates the textures before first opening.
+  creates the textures before first opening. `SciFiFogRenderFeature` skips
+  render-texture cameras: its ray-marched fog is intended for on-screen views
+  and is too expensive to repeat for a portal image, especially in Field.
 - Reserve renderer index 1 for `URP-Radar-Renderer` in each quality asset.
   It uses Forward with the RadarOnly marker pass. Main renderers use Auto
   intermediate textures. Fog and distortion passes request intermediates

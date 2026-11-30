@@ -87,6 +87,7 @@ namespace Player.Movement
         private Vignette _vignette;
         private ChromaticAberration _chromaticAberration;
         private bool _ppReady;
+        private float _lastAppliedIntensity = -1f;
 
         // Non-alloc physics buffer
         private Collider[] _overlapBuffer;
@@ -150,6 +151,8 @@ namespace Player.Movement
         // previous frame's jitter, then add the new one — so we never clobber the base pose.
         private void LateUpdate()
         {
+            if (_appliedJitter == Vector3.zero && _threatIntensity <= 0f) return;
+
             transform.localPosition -= _appliedJitter;
             _appliedJitter = ComputeJitterOffset();
             transform.localPosition += _appliedJitter;
@@ -231,12 +234,19 @@ namespace Player.Movement
         private void ApplyFovSqueeze()
         {
             float targetFov = _baseFov - maxFovReduction * _threatIntensity;
-            _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, targetFov, fovLerpSpeed * Time.deltaTime);
+            float currentFov = _cam.fieldOfView;
+            if (Mathf.Abs(currentFov - targetFov) <= 0.001f) return;
+
+            float nextFov = Mathf.Lerp(currentFov, targetFov, fovLerpSpeed * Time.deltaTime);
+            _cam.fieldOfView = Mathf.Abs(nextFov - targetFov) <= 0.001f ? targetFov : nextFov;
         }
 
         private void ApplyPostProcessing()
         {
             if (!_ppReady) return;
+            if (Mathf.Approximately(_lastAppliedIntensity, _threatIntensity)) return;
+
+            _lastAppliedIntensity = _threatIntensity;
 
             if (_vignette != null)
                 _vignette.intensity.value = maxVignetteIntensity * _threatIntensity;
@@ -260,6 +270,7 @@ namespace Player.Movement
             dangerVolume.profile.TryGet(out _vignette);
             dangerVolume.profile.TryGet(out _chromaticAberration);
             _ppReady = true;
+            _lastAppliedIntensity = -1f;
         }
 
         private void ResetFX()
@@ -268,6 +279,7 @@ namespace Player.Movement
 
             if (_vignette != null)             _vignette.intensity.value = 0f;
             if (_chromaticAberration != null)  _chromaticAberration.intensity.value = 0f;
+            _lastAppliedIntensity = -1f;
         }
 
         // ──────────────────────────────────────────────────────────────────────

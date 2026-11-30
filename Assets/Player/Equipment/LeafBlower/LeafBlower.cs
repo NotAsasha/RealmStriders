@@ -67,6 +67,8 @@ namespace Player.Equipment.LeafBlower
         float chargeDrainAccumulator;
         CameraMovement aimCamera;
         float nextAimUpdateTime;
+        private float lastFeedbackProgress = -1f;
+        private bool lastFeedbackOn;
 
         private void Start()
         {
@@ -224,7 +226,12 @@ namespace Player.Equipment.LeafBlower
                 }
             }
 
-            CaptureProgressNormalized.Value = currentCaptureProgress;
+            if ((currentCaptureProgress <= 0f && CaptureProgressNormalized.Value != 0f) ||
+                (currentCaptureProgress >= 1f && CaptureProgressNormalized.Value < 1f) ||
+                Mathf.Abs(CaptureProgressNormalized.Value - currentCaptureProgress) >= 0.005f)
+            {
+                CaptureProgressNormalized.Value = currentCaptureProgress;
+            }
         }
 
         private void DrainCharge()
@@ -366,12 +373,20 @@ namespace Player.Equipment.LeafBlower
         private void UpdateFeedback()
         {
             float progress = CaptureProgressNormalized.Value;
+            bool on = isOn.Value;
+            if (!on && Mathf.Approximately(lastFeedbackProgress, progress) && !lastFeedbackOn)
+            {
+                return;
+            }
+
+            lastFeedbackProgress = progress;
+            lastFeedbackOn = on;
 
             if (audioSource != null)
             {
                 audioSource.pitch = basePitch + capturePitchIncrease * progress;
 
-                if (isOn.Value && audioSource.isPlaying)
+                if (on && audioSource.isPlaying)
                 {
                     audioSource.pitch = basePitch + captureLoopPitchIncrease * progress;
                 }

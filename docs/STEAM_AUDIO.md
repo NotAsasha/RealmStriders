@@ -132,13 +132,15 @@ Dynamic Objects; звичайне відкривання під час гри н
 
 ## Локальні зміни плагіна
 
-У `Assets/Plugins/SteamAudio/Scripts/Runtime/SteamAudioSource.cs` збережи дві
+У `Assets/Plugins/SteamAudio/Scripts/Runtime/SteamAudioSource.cs` збережи три
 локальні правки під час оновлення плагіна:
 
 - `Awake` створює Curve Driven attenuation callback, навіть якщо Pathing і
   Reflections спочатку вимкнені: компоненти можуть увімкнути Pathing пізніше.
 - `SetInputs` оновлює кеш attenuation callback і позначає його dirty після
   зміни дальності/Rolloff, щоб маршрутний звук не використовував старий радіус.
+- `OnDestroy` одразу звільняє `mThis` (`GCHandle`) і викликає
+  `GC.SuppressFinalize(this)`, щоб не тримати об'єкт у черзі фіналізатора.
 
 ## Предмети та переносні ефекти
 
@@ -156,7 +158,7 @@ Custom Rolloff. Скрипти предметів керують мережев�
 
 Телепортери використовують `ItemAcoustics.PlayAt`: незалежне джерело залишається
 в точці відправлення, бере гучність/дальність/мікшер із призначеного
-teleportAudio, проходить через Steam Audio і видаляється після кліпу. Обидва
+teleportAudio, проходить через Steam Audio і після кліпу повертається в пул. Обидва
 посилання teleportSound і teleportAudio мають бути призначені.
 
 Для нового предмета додай ці компоненти на той самий GameObject, признач

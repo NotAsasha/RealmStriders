@@ -282,6 +282,7 @@ namespace Player.Equipment
 
         protected virtual void LateUpdate()
         {
+            if (!isCurrentlyHeld && holderInventory == null) return;
             UpdateRemoteHeldPose();
         }
 

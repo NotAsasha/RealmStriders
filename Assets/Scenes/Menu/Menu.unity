@@ -8963,15 +8963,15 @@ Terrain:
   m_TreeBillboardDistance: 50
   m_TreeCrossFadeLength: 5
   m_TreeMaximumFullLODCount: 50
-  m_DetailObjectDistance: 80
-  m_DetailObjectDensity: 1
-  m_HeightmapPixelError: 5
+  m_DetailObjectDistance: 55
+  m_DetailObjectDensity: 0.55
+  m_HeightmapPixelError: 8
   m_SplatMapDistance: 1000
   m_HeightmapMinimumLODSimplification: 0
   m_HeightmapMaximumLOD: 0
-  m_ShadowCastingMode: 2
+  m_ShadowCastingMode: 0
   m_DrawHeightmap: 1
-  m_DrawInstanced: 0
+  m_DrawInstanced: 1
   m_DrawTreesAndFoliage: 1
   m_StaticShadowCaster: 0
   m_IgnoreQualitySettings: 0
@@ -11537,6 +11537,16 @@ PrefabInstance:
       propertyPath: 'm_Materials.Array.data[2]'
       value: 
       objectReference: {fileID: 2100000, guid: c5c180fc3e054e040bb3764474a6c741, type: 2}
+    - target: {fileID: 3765895408034322399, guid: 22f8850940d39b641980cc5ce0e1f452,
+        type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 2147483647
+      objectReference: {fileID: 0}
+    - target: {fileID: 8132730856875653356, guid: 22f8850940d39b641980cc5ce0e1f452,
+        type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 2147483647
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
@@ -13788,7 +13798,7 @@ Canvas:
   m_Enabled: 1
   serializedVersion: 3
   m_RenderMode: 2
-  m_Camera: {fileID: 0}
+  m_Camera: {fileID: 1942231412}
   m_PlaneDistance: 100
   m_PixelPerfect: 0
   m_ReceivesEvents: 1
@@ -17481,7 +17491,7 @@ PrefabInstance:
     - target: {fileID: 1998671562039240988, guid: 6922b1567ce29ba47a62cf2f7cbeec97,
         type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 2147483643
       objectReference: {fileID: 0}
     - target: {fileID: 2433609159755514743, guid: 6922b1567ce29ba47a62cf2f7cbeec97,
         type: 3}
@@ -17541,12 +17551,12 @@ PrefabInstance:
     - target: {fileID: 6855274103327245871, guid: 6922b1567ce29ba47a62cf2f7cbeec97,
         type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 2147483643
       objectReference: {fileID: 0}
     - target: {fileID: 7015079011114513790, guid: 6922b1567ce29ba47a62cf2f7cbeec97,
         type: 3}
       propertyPath: m_StaticEditorFlags
-      value: 2147483647
+      value: 2147483643
       objectReference: {fileID: 0}
     - target: {fileID: 7094220508849297507, guid: 6922b1567ce29ba47a62cf2f7cbeec97,
         type: 3}
@@ -20862,7 +20872,7 @@ Camera:
     width: 1
     height: 1
   near clip plane: 0.3
-  far clip plane: 2000
+  far clip plane: 500
   field of view: 60
   orthographic: 0
   orthographic size: 5
@@ -21695,7 +21705,7 @@ Canvas:
   m_Enabled: 1
   serializedVersion: 3
   m_RenderMode: 2
-  m_Camera: {fileID: 0}
+  m_Camera: {fileID: 1942231412}
   m_PlaneDistance: 100
   m_PixelPerfect: 0
   m_ReceivesEvents: 1
@@ -26280,7 +26290,7 @@ Canvas:
   m_Enabled: 1
   serializedVersion: 3
   m_RenderMode: 2
-  m_Camera: {fileID: 0}
+  m_Camera: {fileID: 1942231412}
   m_PlaneDistance: 100
   m_PixelPerfect: 0
   m_ReceivesEvents: 1
@@ -28026,6 +28036,11 @@ PrefabInstance:
       propertyPath: m_StaticEditorFlags
       value: 2147483647
       objectReference: {fileID: 0}
+    - target: {fileID: 1352884542654451890, guid: 17069d7d98e0d5141b8cff4ee59721e5,
+        type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 2259013484452178670, guid: 17069d7d98e0d5141b8cff4ee59721e5,
         type: 3}
       propertyPath: m_StaticEditorFlags
@@ -28046,6 +28061,11 @@ PrefabInstance:
       propertyPath: m_StaticEditorFlags
       value: 2147483647
       objectReference: {fileID: 0}
+    - target: {fileID: 6848929514369336661, guid: 17069d7d98e0d5141b8cff4ee59721e5,
+        type: 3}
+      propertyPath: m_Camera
+      value: 
+      objectReference: {fileID: 1942231412}
     - target: {fileID: 6986325315664906300, guid: 17069d7d98e0d5141b8cff4ee59721e5,
         type: 3}
       propertyPath: m_StaticEditorFlags

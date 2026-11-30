@@ -27,6 +27,9 @@ namespace Player.Equipment.Scanner
 
         NetworkVariable<bool> isOn = new(false, 0, 0);
 
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+
         EntityDetector detector;
         private float basePitch = 1f;
         private float initialArrowRotationY;
@@ -34,16 +37,20 @@ namespace Player.Equipment.Scanner
         private float targetArrowRotationX;
         private float currentArrowRotationX;
         private float arrowRotationVelocity;
-        private Color defaultIndicatorColor = Color.white;
+        private MaterialPropertyBlock indicatorBlock;
+        private bool hasBaseColor;
+        private bool hasLegacyColor;
 
         private void Start()
         {
             detector = GetComponent<EntityDetector>();
             basePitch = audioSource.pitch;
 
-            if (indicatorRenderer != null && indicatorRenderer.material.HasProperty("_Color"))
+            if (indicatorRenderer != null && indicatorRenderer.sharedMaterial != null)
             {
-                defaultIndicatorColor = indicatorRenderer.material.color;
+                Material sharedMat = indicatorRenderer.sharedMaterial;
+                hasBaseColor = sharedMat.HasProperty(BaseColorId);
+                hasLegacyColor = sharedMat.HasProperty(ColorId);
             }
 
             if (arrow != null)
@@ -105,9 +112,28 @@ namespace Player.Equipment.Scanner
 
         private void SetIndicatorColor(bool isScannerOn)
         {
-            if (indicatorRenderer == null || !indicatorRenderer.material.HasProperty("_Color")) return;
+            if (indicatorRenderer == null) return;
 
-            indicatorRenderer.material.color = isScannerOn ? defaultIndicatorColor : Color.black;
+            if (isScannerOn)
+            {
+                indicatorRenderer.SetPropertyBlock(null);
+                return;
+            }
+
+            if (!hasBaseColor && !hasLegacyColor)
+            {
+                Material sharedMat = indicatorRenderer.sharedMaterial;
+                if (sharedMat == null) return;
+                hasBaseColor = sharedMat.HasProperty(BaseColorId);
+                hasLegacyColor = sharedMat.HasProperty(ColorId);
+                if (!hasBaseColor && !hasLegacyColor) return;
+            }
+
+            indicatorBlock ??= new MaterialPropertyBlock();
+            indicatorRenderer.GetPropertyBlock(indicatorBlock);
+            if (hasBaseColor) indicatorBlock.SetColor(BaseColorId, Color.black);
+            if (hasLegacyColor) indicatorBlock.SetColor(ColorId, Color.black);
+            indicatorRenderer.SetPropertyBlock(indicatorBlock);
         }
 
         float cooldown = 1f;
@@ -168,6 +194,12 @@ namespace Player.Equipment.Scanner
         private void UpdateArrowRotation()
         {
             if (arrow == null) return;
+
+            if (Mathf.Abs(currentArrowRotationX - targetArrowRotationX) < 0.001f &&
+                Mathf.Abs(arrowRotationVelocity) < 0.001f)
+            {
+                return;
+            }
 
             currentArrowRotationX = Mathf.SmoothDamp(
                 currentArrowRotationX,

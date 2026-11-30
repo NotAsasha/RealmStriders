@@ -19,6 +19,8 @@ namespace Game.Audio
         {
             audioSource.mute = true;
             acousticSource.pathing = false;
+            acousticSource.occlusion = false;
+            acousticSource.transmission = false;
             acousticSource.pathingProbeBatch = environment != null ? environment.ProbeBatch : null;
             playback = StartCoroutine(BeginPlayback());
         }
@@ -39,12 +41,27 @@ namespace Game.Audio
         {
             CameraMovement camera = CameraMovement.Instance;
             Transform listener = camera != null ? camera.AudioListenerTransform : null;
-            bool nearby = listener != null && (audioSource.transform.position - listener.position).sqrMagnitude <
-                audioSource.maxDistance * audioSource.maxDistance;
+            float maxDist = audioSource.maxDistance;
+            bool nearby = listener != null &&
+                (audioSource.transform.position - listener.position).sqrMagnitude < maxDist * maxDist;
             // Keep native DSP tails/stale route output from making a local machine audible across the base.
-            audioSource.mute = !nearby;
-            acousticSource.pathing = nearby && environment != null &&
-                environment.Contains(audioSource.transform.position) && environment.Contains(listener.position);
+            if (audioSource.mute != !nearby) audioSource.mute = !nearby;
+
+            if (nearby)
+            {
+                acousticSource.occlusion = true;
+                acousticSource.transmission = true;
+                bool shouldPath = environment != null &&
+                    environment.Contains(audioSource.transform.position) &&
+                    environment.Contains(listener.position);
+                if (acousticSource.pathing != shouldPath) acousticSource.pathing = shouldPath;
+            }
+            else
+            {
+                if (acousticSource.pathing) acousticSource.pathing = false;
+                acousticSource.occlusion = false;
+                acousticSource.transmission = false;
+            }
         }
 
         private void OnDisable()
@@ -54,6 +71,8 @@ namespace Game.Audio
             audioSource.Stop();
             acousticSource.pathing = false;
             acousticSource.pathingProbeBatch = null;
+            acousticSource.occlusion = false;
+            acousticSource.transmission = false;
         }
     }
 }

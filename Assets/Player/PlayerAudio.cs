@@ -44,7 +44,7 @@ namespace Player
                 emitter.audioSource.spatialize = spatial;
                 emitter.acousticSource.enabled = spatial;
             }
-            if (!IsClient) return;
+            if (!IsClient || IsOwner) return;
             SceneAcoustics.Changed += RefreshAcoustics;
             RefreshAcoustics();
         }
@@ -104,25 +104,45 @@ namespace Player
 
         private void Update()
         {
-            if (!IsSpawned || !IsClient || Time.unscaledTime < nextRefresh) return;
+            if (!IsSpawned || !IsClient || IsOwner || Time.unscaledTime < nextRefresh) return;
             nextRefresh = Time.unscaledTime + refreshInterval;
             RefreshAcoustics();
         }
 
         private void RefreshAcoustics()
         {
-            SceneAcoustics.TryGetAtPosition(gameObject.scene, transform.position, out SceneAcoustics environment);
+            if (IsOwner) return;
             CameraMovement camera = CameraMovement.Instance;
-            bool listenerCovered = !IsOwner && camera != null && environment != null && environment.Contains(camera.transform.position);
+            Transform listener = camera != null
+                ? (camera.AudioListenerTransform != null ? camera.AudioListenerTransform : camera.transform)
+                : null;
+            SceneAcoustics.TryGetAtPosition(gameObject.scene, transform.position, out SceneAcoustics environment);
+            bool listenerCovered = listener != null && environment != null && environment.Contains(listener.position);
             for (int i = 0; i < emitters.Length; i++)
             {
                 Emitter emitter = emitters[i];
+                if (emitter.audioSource == null || emitter.acousticSource == null) continue;
                 float range = emitter.audioSource.maxDistance + 2f;
-                bool covered = listenerCovered && emitter.audioSource.isActiveAndEnabled &&
-                    environment.Contains(emitter.audioSource.transform.position);
-                emitter.acousticSource.pathingProbeBatch = !IsOwner && environment != null ? environment.ProbeBatch : null;
-                emitter.acousticSource.pathing = covered &&
-                    (emitter.audioSource.transform.position - camera.transform.position).sqrMagnitude <= range * range;
+                float activeRange = range + 2f;
+                float sqrDist = listener != null
+                    ? (emitter.audioSource.transform.position - listener.position).sqrMagnitude
+                    : float.PositiveInfinity;
+                bool audible = listener != null && emitter.audioSource.isActiveAndEnabled &&
+                    !emitter.audioSource.mute && sqrDist <= activeRange * activeRange;
+                if (!audible)
+                {
+                    emitter.acousticSource.pathing = false;
+                    emitter.acousticSource.pathingProbeBatch = null;
+                    emitter.acousticSource.occlusion = false;
+                    emitter.acousticSource.transmission = false;
+                    continue;
+                }
+
+                emitter.acousticSource.occlusion = true;
+                emitter.acousticSource.transmission = true;
+                bool covered = listenerCovered && environment.Contains(emitter.audioSource.transform.position);
+                emitter.acousticSource.pathingProbeBatch = environment != null ? environment.ProbeBatch : null;
+                emitter.acousticSource.pathing = covered && sqrDist <= range * range;
             }
         }
     }

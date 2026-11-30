@@ -1,60 +1,56 @@
-// Upgrade NOTE: replaced 'mul(UNITY_MATRIX_MVP,*)' with 'UnityObjectToClipPos(*)'
-
 Shader "Unlit/ScreenCutoutShader"
 {
-	Properties
-	{
-		_MainTex ("Texture", 2D) = "white" {}
-	}
-	SubShader
-	{
-		Tags{ "Queue" = "Transparent" "IgnoreProjector" = "True" "RenderType" = "Transparent" }
-		Lighting Off
-		Cull Back
-		ZWrite On
-		ZTest Less
-		
-		Fog{ Mode Off }
+    Properties
+    {
+        [MainTexture] _MainTex ("Texture", 2D) = "white" {}
+    }
+    SubShader
+    {
+        Tags { "Queue" = "Geometry+450" "IgnoreProjector" = "True" "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" }
+        Cull Back
+        ZWrite On
+        ZTest Less
 
-		Pass
-		{
-			CGPROGRAM
-			#pragma vertex vert
-			#pragma fragment frag
-			
-			#include "UnityCG.cginc"
+        Pass
+        {
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
 
-			struct appdata
-			{
-				float4 vertex : POSITION;
-				float2 uv : TEXCOORD0;
-			};
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-			struct v2f
-			{
-				//float2 uv : TEXCOORD0;
-				float4 vertex : SV_POSITION;
-				float4 screenPos : TEXCOORD1;
-			};
+            TEXTURE2D(_MainTex);
+            SAMPLER(sampler_MainTex);
 
-			v2f vert (appdata v)
-			{
-				v2f o;
-				o.vertex = UnityObjectToClipPos(v.vertex);
-				o.screenPos = ComputeScreenPos(o.vertex);
-				return o;
-			}
-			
-			sampler2D _MainTex;
+            CBUFFER_START(UnityPerMaterial)
+                float4 _MainTex_ST;
+            CBUFFER_END
 
-			fixed4 frag (v2f i) : SV_Target
-			{
-				i.screenPos /= i.screenPos.w;
-				fixed4 col = tex2D(_MainTex, float2(i.screenPos.x, i.screenPos.y));
-				
-				return col;
-			}
-			ENDCG
-		}
-	}
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float4 screenPos : TEXCOORD0;
+            };
+
+            Varyings vert(Attributes input)
+            {
+                Varyings output;
+                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                output.screenPos = ComputeScreenPos(output.positionCS);
+                return output;
+            }
+
+            half4 frag(Varyings input) : SV_Target
+            {
+                float2 screenUV = input.screenPos.xy / max(input.screenPos.w, 0.00001);
+                return SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, screenUV);
+            }
+            ENDHLSL
+        }
+    }
 }

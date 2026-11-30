@@ -212,16 +212,7 @@ MonoBehaviour:
   actionRemoteRotationOffset: {x: -15, y: -15, z: 0}
   poseBlendDuration: 0.2
   holdAnimationOffset: {fileID: 0}
-  inventoryRenderers:
-  - {fileID: 7818286556196203520}
-  - {fileID: 8816479347652744363}
-  - {fileID: 1038188952423235312}
-  - {fileID: 1133248635421106325}
-  inventoryLights:
-  - {fileID: 2833931280038107493}
-  inventoryCanvases: []
-  inventoryAudioSources:
-  - {fileID: 3139778475051121661}
+  independentRenderers: []
   inventoryColliders:
   - {fileID: 7737286886557379534}
   prefabId: 7
@@ -5341,7 +5332,7 @@ Light:
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
   m_Shadows:
-    m_Type: 2
+    m_Type: 0
     m_Resolution: -1
     m_CustomResolution: -1
     m_Strength: 1
@@ -5566,27 +5557,9 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 93e189d85317ec84daaa1cb4aef55e9c, type: 3}
---- !u!23 &1038188952423235312 stripped
-MeshRenderer:
-  m_CorrespondingSourceObject: {fileID: 7202271454713460447, guid: 93e189d85317ec84daaa1cb4aef55e9c,
-    type: 3}
-  m_PrefabInstance: {fileID: 7898180014976944175}
-  m_PrefabAsset: {fileID: 0}
---- !u!23 &1133248635421106325 stripped
-MeshRenderer:
-  m_CorrespondingSourceObject: {fileID: 7071182760956848314, guid: 93e189d85317ec84daaa1cb4aef55e9c,
-    type: 3}
-  m_PrefabInstance: {fileID: 7898180014976944175}
-  m_PrefabAsset: {fileID: 0}
 --- !u!4 &7642962189123792836 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 93e189d85317ec84daaa1cb4aef55e9c,
-    type: 3}
-  m_PrefabInstance: {fileID: 7898180014976944175}
-  m_PrefabAsset: {fileID: 0}
---- !u!23 &8816479347652744363 stripped
-MeshRenderer:
-  m_CorrespondingSourceObject: {fileID: -7511558181221131132, guid: 93e189d85317ec84daaa1cb4aef55e9c,
     type: 3}
   m_PrefabInstance: {fileID: 7898180014976944175}
   m_PrefabAsset: {fileID: 0}

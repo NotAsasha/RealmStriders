@@ -32,6 +32,9 @@ namespace Enemy.Casino
 
         private Transform[] legsTargets = new Transform[4];
         private Vector3[] currentTargets = new Vector3[4];
+        private readonly float[] legsRotation = new float[4];
+        private Vector3 lastSampledRootPos = new(float.PositiveInfinity, 0f, 0f);
+        private float lastSampledYaw = float.PositiveInfinity;
         private RigBuilder rigBuilder;
         private BoneRenderer boneRenderer;
 
@@ -86,6 +89,30 @@ namespace Enemy.Casino
                 effects[EffectType.Invincible].Value = true;
             }
         
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            CleanupLegTargets();
+            base.OnNetworkDespawn();
+        }
+
+        public override void OnDestroy()
+        {
+            CleanupLegTargets();
+            base.OnDestroy();
+        }
+
+        private void CleanupLegTargets()
+        {
+            for (int i = 0; i < legsTargets.Length; i++)
+            {
+                if (legsTargets[i] != null)
+                {
+                    Destroy(legsTargets[i].gameObject);
+                    legsTargets[i] = null;
+                }
+            }
         }
 
         protected override void Update()
@@ -193,15 +220,24 @@ namespace Enemy.Casino
         private float[] lerp = { 1f, 1f };
         private void UpdateLegPosition()
         {
-            float[] legsRotation = {
-                //First Pair
-                transform.eulerAngles.y + legRotation,
-                transform.eulerAngles.y + 180 + legRotation,
+            if (legsTargets[0] == null) return;
 
-                //Second Pair
-                transform.eulerAngles.y - legRotation,
-                transform.eulerAngles.y + 180 - legRotation
-            };
+            if (lerp[0] >= 1f && lerp[1] >= 1f)
+            {
+                if ((transform.position - lastSampledRootPos).sqrMagnitude < 0.0025f &&
+                    Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, lastSampledYaw)) < 1f)
+                {
+                    return;
+                }
+            }
+
+            //First Pair
+            legsRotation[0] = transform.eulerAngles.y + legRotation;
+            legsRotation[1] = transform.eulerAngles.y + 180 + legRotation;
+
+            //Second Pair
+            legsRotation[2] = transform.eulerAngles.y - legRotation;
+            legsRotation[3] = transform.eulerAngles.y + 180 - legRotation;
 
 
             for (int i = 0; i < 2; i++)
@@ -234,9 +270,16 @@ namespace Enemy.Casino
                     MoveLeg(secondLeg, i);
                 }
             }
+
+            if (lerp[0] >= 1f && lerp[1] >= 1f)
+            {
+                lastSampledRootPos = transform.position;
+                lastSampledYaw = transform.eulerAngles.y;
+            }
         }
         void MoveLeg(int legIdx, int groupIdx)
         {
+            if (legsTargets[legIdx] == null) return;
             Vector3 tempPos = Vector3.Lerp(legsTargets[legIdx].position, currentTargets[legIdx], lerp[groupIdx]);
             tempPos.y += Mathf.Sin(Mathf.PI * lerp[groupIdx]) * 0.2f;
             legsTargets[legIdx].position = tempPos;
@@ -245,9 +288,12 @@ namespace Enemy.Casino
 
         private void UpdateBodyPosition()
         {
+            if (legsTargets[0] == null || centralBody == null) return;
             float sum = 0;
-            foreach (Transform t in legsTargets) {
-                sum += t.position.y;
+            for (int i = 0; i < legsTargets.Length; i++)
+            {
+                if (legsTargets[i] == null) return;
+                sum += legsTargets[i].position.y;
             }
             float bodyHeight = Mathf.Lerp(centralBody.position.y, (sum / 4) + 1f, Time.deltaTime);
             centralBody.position = new Vector3(centralBody.position.x, bodyHeight, centralBody.position.z);
@@ -282,14 +328,10 @@ namespace Enemy.Casino
 
         private void OnDrawGizmosSelected()
         {
-            float[] legsRotation = {
-                transform.eulerAngles.y + legRotation,
-                transform.eulerAngles.y + 180 - legRotation,
-
-                transform.eulerAngles.y - legRotation,
-                transform.eulerAngles.y + 180 + legRotation
-            
-            };
+            legsRotation[0] = transform.eulerAngles.y + legRotation;
+            legsRotation[1] = transform.eulerAngles.y + 180 - legRotation;
+            legsRotation[2] = transform.eulerAngles.y - legRotation;
+            legsRotation[3] = transform.eulerAngles.y + 180 + legRotation;
 
             for (int i = 0; i < legsTargets.Length; i++)
             {

@@ -65,10 +65,10 @@ namespace Portals
 
         [SerializeField] private PortalQualityConfig highFidelityConfig = new()
         {
-            resolutionScale = 1.0f,
+            resolutionScale = 0.75f,
             enableShadows = true,
             enablePostProcessing = true,
-            maxRenderDistance = 80f,
+            maxRenderDistance = 60f,
             throttleFarDistance = false
         };
 
@@ -252,6 +252,11 @@ namespace Portals
                 rt.Create();
                 cam.targetTexture = rt;
                 if (mat != null) mat.mainTexture = rt;
+            }
+
+            if (cam.farClipPlane > 250f)
+            {
+                cam.farClipPlane = 250f;
             }
 
             if (cam.TryGetComponent<UniversalAdditionalCameraData>(out var uacd))

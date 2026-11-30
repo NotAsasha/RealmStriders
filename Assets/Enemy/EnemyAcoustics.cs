@@ -49,15 +49,35 @@ namespace Enemy
         {
             SceneAcoustics.TryGet(gameObject.scene, out SceneAcoustics environment);
             CameraMovement camera = CameraMovement.Instance;
-            bool listenerCovered = camera != null && environment != null && environment.Contains(camera.transform.position);
+            Transform listener = camera != null
+                ? (camera.AudioListenerTransform != null ? camera.AudioListenerTransform : camera.transform)
+                : null;
+            bool listenerCovered = listener != null && environment != null && environment.Contains(listener.position);
             for (int i = 0; i < emitters.Length; i++)
             {
                 Emitter emitter = emitters[i];
                 if (emitter.audioSource == null || emitter.acousticSource == null) continue;
-                bool covered = listenerCovered && emitter.audioSource.isActiveAndEnabled &&
-                    environment.Contains(emitter.audioSource.transform.position);
+
                 float range = emitter.audioSource.maxDistance + 2f;
-                bool nearby = covered && (emitter.audioSource.transform.position - camera.transform.position).sqrMagnitude <= range * range;
+                float activeRange = range + 2f;
+                bool withinActiveRange = listener != null &&
+                    emitter.audioSource.isActiveAndEnabled &&
+                    !emitter.audioSource.mute &&
+                    (emitter.audioSource.transform.position - listener.position).sqrMagnitude <= activeRange * activeRange;
+
+                if (!withinActiveRange)
+                {
+                    emitter.acousticSource.pathing = false;
+                    emitter.acousticSource.pathingProbeBatch = null;
+                    emitter.acousticSource.occlusion = false;
+                    emitter.acousticSource.transmission = false;
+                    continue;
+                }
+
+                emitter.acousticSource.occlusion = true;
+                emitter.acousticSource.transmission = true;
+                bool covered = listenerCovered && environment.Contains(emitter.audioSource.transform.position);
+                bool nearby = covered && (emitter.audioSource.transform.position - listener.position).sqrMagnitude <= range * range;
                 emitter.acousticSource.pathingProbeBatch = environment != null ? environment.ProbeBatch : null;
                 // Keep direct spatial audio outside a baked mission, and avoid computing
                 // inaudible routes for distant enemies. No scene/component searches.
@@ -73,6 +93,8 @@ namespace Enemy
                 if (source == null) continue;
                 source.pathing = false;
                 source.pathingProbeBatch = null;
+                source.occlusion = false;
+                source.transmission = false;
             }
         }
     }

@@ -66,20 +66,7 @@ namespace Player.Equipment.BilliardCue
         /// <summary>
         /// Перевіряє, чи цей кий зараз у руках локального гравця (враховує архітектуру Inventory.IsOwner).
         /// </summary>
-        private bool IsHeldByLocalPlayer
-        {
-            get
-            {
-                if (TryGetHolderInventory(out var inv))
-                    return inv.IsOwner;
-
-                Inventory parentInv = GetComponentInParent<Inventory>();
-                if (parentInv != null)
-                    return parentInv.IsOwner;
-
-                return IsOwner;
-            }
-        }
+        private bool IsHeldByLocalPlayer => TryGetHolderInventory(out var inv) && inv.IsOwner;
 
         private bool UseButtonHeld =>
             IsHeldByLocalPlayer &&
@@ -136,6 +123,12 @@ namespace Player.Equipment.BilliardCue
 
             float charge = IsHeldByLocalPlayer ? ChargeNormalized : 0f;
             arrowTargetAngle = Mathf.Lerp(arrowMinAngle, arrowMaxAngle, charge);
+
+            if (Mathf.Abs(arrowCurrentAngle - arrowTargetAngle) < 0.001f &&
+                Mathf.Abs(arrowVelocity) < 0.001f)
+            {
+                return;
+            }
 
             arrowCurrentAngle = Mathf.SmoothDamp(
                 arrowCurrentAngle,

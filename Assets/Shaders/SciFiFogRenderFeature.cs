@@ -31,6 +31,8 @@ public class VolumetricFogRenderFeature : ScriptableRendererFeature
             UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
             if (!cameraData.postProcessEnabled ||
                 (cameraData.cameraType != CameraType.Game && cameraData.cameraType != CameraType.SceneView)) return;
+            // The ray-marched fog is for on-screen views; avoid repeating it in portal/offscreen textures.
+            if (cameraData.camera != null && cameraData.camera.targetTexture != null) return;
 
             var stack = VolumeManager.instance.stack;
             volumeSettings = stack.GetComponent<SciFiFogVolume>();
@@ -109,7 +111,9 @@ public class VolumetricFogRenderFeature : ScriptableRendererFeature
     {
         if (material == null || fogPass == null) return;
 
-        if (!renderingData.cameraData.postProcessEnabled ||
+        Camera camera = renderingData.cameraData.camera;
+        if (camera == null || camera.targetTexture != null ||
+            !renderingData.cameraData.postProcessEnabled ||
             (renderingData.cameraData.cameraType != CameraType.Game &&
              renderingData.cameraData.cameraType != CameraType.SceneView)) return;
 

@@ -8,7 +8,7 @@ Shader "Custom/ScreenShatter"
     }
     SubShader
     {
-        Tags { "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" "PreviewType"="Plane" }
+        Tags { "RenderType"="Transparent" "Queue"="Transparent" "RenderPipeline"="UniversalPipeline" "IgnoreProjector"="True" "PreviewType"="Plane" }
         LOD 100
         Blend SrcAlpha OneMinusSrcAlpha
         ZWrite Off
@@ -37,8 +37,12 @@ Shader "Custom/ScreenShatter"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
-            float _Brightness;
-            float _Gamma;
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _MainTex_ST;
+                float _Brightness;
+                float _Gamma;
+            CBUFFER_END
 
             Varyings vert (Attributes input)
             {

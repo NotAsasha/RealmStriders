@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using Player;
 using Unity.Netcode;
 using UnityEngine;
@@ -48,7 +49,7 @@ namespace Enemy.Shocker
 
                 // Scan only on discharge, not every frame. Each entity gets one chance,
                 // regardless of how many colliders its model has.
-                Entity target = SelectTarget(FindObjectsByType<Entity>(FindObjectsSortMode.None));
+                Entity target = SelectTarget(Entity.SpawnedEntities);
                 if (target == null) continue;
 
                 target.ApplyEffect(EffectType.Freeze, freezeDuration);
@@ -58,16 +59,18 @@ namespace Enemy.Shocker
             }
         }
 
-        private Entity SelectTarget(Entity[] entities)
+        private Entity SelectTarget(IReadOnlyList<Entity> entities)
         {
             Entity selected = null;
             int candidates = 0;
             Vector3 origin = dischargeOrigin.position;
-            foreach (Entity entity in entities)
+            float maxDistSqr = radius * radius;
+            for (int i = 0; i < entities.Count; i++)
             {
-                if (!entity.IsSpawned || !entity.isActiveAndEnabled || entity.isDead.Value ||
+                Entity entity = entities[i];
+                if (entity == null || !entity.IsSpawned || !entity.isActiveAndEnabled || entity.isDead.Value ||
                     entity.IsBeingCaptured || entity.IsEffectActive(EffectType.Invincible) ||
-                    (entity.transform.position - origin).sqrMagnitude > radius * radius) continue;
+                    (entity.transform.position - origin).sqrMagnitude > maxDistSqr) continue;
                 if (Random.Range(0, ++candidates) == 0) selected = entity;
             }
             return selected;

@@ -48,12 +48,12 @@ namespace Enemy
             for (int i = 0; i < numColliders; i++)
             {
                 var collider = nearbyEntities[i];
-                if (collider == null) continue;
+                if (collider == null || collider.gameObject == gameObject) continue;
                 if (ignoredRoot != null && collider.transform.IsChildOf(ignoredRoot)) continue;
 
                 // Entity colliders commonly live on child bones, so resolve the networked root.
                 var entity = collider.GetComponentInParent<Entity>();
-                if (entity == null || entity.gameObject == gameObject || !entity.isActiveAndEnabled) continue;
+                if (entity == null || entity.gameObject == gameObject || !entity.isActiveAndEnabled || entity.isDead.Value || (!chaseEnemies && entity.IsEnemyEntity)) continue;
 
                 Vector3 targetPosition = collider.ClosestPoint(eyePosition);
                 Vector3 direction = targetPosition - eyePosition;
@@ -63,11 +63,11 @@ namespace Enemy
                     // if entity is behind a wall
                     if (Physics.Raycast(eyePosition, direction, direction.magnitude, wallLayer)) continue;
 
-                    //if is dead
-                    if (entity.isDead.Value) continue;
 
-                    //if is enemy
-                    if (!chaseEnemies && entity.GetComponent<Enemy>() != null) continue;
+
+
+
+
 
                     return entity.gameObject;
                 
@@ -89,12 +89,13 @@ namespace Enemy
                 if (client.PlayerObject.TryGetComponent(out PlayerMovement playerMov))
                 {
                     // ignore if silent
-                    if (playerMov.human.isDead.Value || playerMov.currentNoiseRadius.Value <= 0.1f) continue;
+                    float radius = playerMov.currentNoiseRadius.Value;
+                    if (playerMov.human.isDead.Value || radius <= 0.1f) continue;
 
-                    float distanceToPlayer = Vector3.Distance(transform.position, playerMov.transform.position);
+
 
                     // ignore if far
-                    if (distanceToPlayer <= playerMov.currentNoiseRadius.Value)
+                    if ((transform.position - playerMov.transform.position).sqrMagnitude <= radius * radius)
                     {
                         return playerMov.gameObject;
                     }

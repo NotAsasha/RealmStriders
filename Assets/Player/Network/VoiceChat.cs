@@ -27,6 +27,52 @@ namespace Player.Network
         private MemoryStream voiceInputStream;
         private MemoryStream voiceOutputStream;
         private MemoryStream voiceAnalysisStream;
+        private MemoryStream voiceCompressedReceiveStream;
+
+        private struct VoicePacket : INetworkSerializable
+        {
+            private static byte[] sharedReceiveBuffer = new byte[32768];
+            public byte[] Buffer;
+            public int Length;
+
+            public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+            {
+                if (!serializer.IsReader && (Buffer == null || Length <= 0 || Length > Buffer.Length))
+                {
+                    Length = 0;
+                }
+
+                serializer.SerializeValue(ref Length);
+                if (Length <= 0)
+                {
+                    if (serializer.IsReader) Buffer = null;
+                    return;
+                }
+
+                if (serializer.IsReader)
+                {
+                    var reader = serializer.GetFastBufferReader();
+                    if (Length > reader.Length - reader.Position)
+                    {
+                        Buffer = null;
+                        reader.ReadBytesSafe(ref sharedReceiveBuffer, Length);
+                        return;
+                    }
+
+                    if (sharedReceiveBuffer == null || sharedReceiveBuffer.Length < Length)
+                    {
+                        sharedReceiveBuffer = new byte[Mathf.NextPowerOfTwo(Length)];
+                    }
+
+                    reader.ReadBytesSafe(ref sharedReceiveBuffer, Length);
+                    Buffer = sharedReceiveBuffer;
+                }
+                else
+                {
+                    serializer.GetFastBufferWriter().WriteBytesSafe(Buffer, Length);
+                }
+            }
+        }
 
         private int sampleRate;
         private VoiceAudioBuffer proximityBuffer;
@@ -65,6 +111,7 @@ namespace Player.Network
             voiceInputStream = new MemoryStream();
             voiceOutputStream = new MemoryStream();
             voiceAnalysisStream = new MemoryStream();
+            voiceCompressedReceiveStream = new MemoryStream();
 
             if (!IsOwner)
             {
@@ -215,9 +262,6 @@ namespace Player.Network
 
                 if (compressedBytesWritten > 0)
                 {
-                    byte[] dataToSend = new byte[compressedBytesWritten];
-                    Array.Copy(voiceInputStream.GetBuffer(), dataToSend, compressedBytesWritten);
-
                     float voiceLevel = GetVoiceLevel(compressedBytesWritten);
                     bool isSpeaking = voiceLevel >= voiceNoiseThreshold;
                     if (isSpeaking)
@@ -232,7 +276,12 @@ namespace Player.Network
                     WalkieTalkie radio = inventory != null ? inventory.GetActiveItem() as WalkieTalkie : null;
                     bool isTransmittingRadio = radio != null && radio.CanTransmit();
                     if (isTransmittingRadio) radio.NotifyLocalTransmission();
-                    SendVoiceServerRpc(dataToSend, compressedBytesWritten, isTransmittingRadio, voiceLevel);
+                    var packet = new VoicePacket
+                    {
+                        Buffer = voiceInputStream.GetBuffer(),
+                        Length = compressedBytesWritten
+                    };
+                    SendVoiceServerRpc(packet, isTransmittingRadio, voiceLevel);
                 }
             }
         }
@@ -269,8 +318,7 @@ namespace Player.Network
         // Прибрали Delivery = RpcDelivery.Unreliable! Тепер Netcode сам фрагментує будь-які розміри без OverflowException
         [Rpc(SendTo.Server)]
         private void SendVoiceServerRpc(
-            byte[] compressedData,
-            int length,
+            VoicePacket packet,
             bool isRadio,
             float voiceLevel,
             RpcParams rpcParams = default)
@@ -291,13 +339,13 @@ namespace Player.Network
                 if (voiceLevel >= voiceNoiseThreshold) transmittingRadio.RefreshNoiseFromVoice();
             }
 
-            ReceiveVoiceClientRpc(compressedData, length, isRadio, senderClientId);
+            ReceiveVoiceClientRpc(packet, isRadio, senderClientId);
         }
 
         [Rpc(SendTo.ClientsAndHost)]
-        private void ReceiveVoiceClientRpc(byte[] compressedData, int length, bool isRadio, ulong senderClientId)
+        private void ReceiveVoiceClientRpc(VoicePacket packet, bool isRadio, ulong senderClientId)
         {
-            if (!SteamClient.IsValid) return;
+            if (!SteamClient.IsValid || packet.Buffer == null || packet.Length <= 0 || packet.Length > packet.Buffer.Length) return;
 
             bool isMyOwnVoice = (senderClientId == NetworkManager.Singleton.LocalClientId);
 
@@ -308,37 +356,38 @@ namespace Player.Network
             if (!isMyOwnVoice && playerVolume <= 0.001f) return;
 
             voiceOutputStream.SetLength(0);
+            voiceCompressedReceiveStream ??= new MemoryStream();
+            voiceCompressedReceiveStream.SetLength(0);
+            voiceCompressedReceiveStream.Write(packet.Buffer, 0, packet.Length);
+            voiceCompressedReceiveStream.Position = 0;
 
-            using (var memoryStream = new MemoryStream(compressedData, 0, length))
+            int uncompressedWritten = SteamUser.DecompressVoice(voiceCompressedReceiveStream, packet.Length, voiceOutputStream);
+
+            if (uncompressedWritten <= 0) return;
+
+            byte[] rawBuffer = voiceOutputStream.GetBuffer();
+
+            // 1. Просторовий голос від тіла гравця
+            if (!isMyOwnVoice && proximityBuffer != null)
             {
-                int uncompressedWritten = SteamUser.DecompressVoice(memoryStream, length, voiceOutputStream);
+                proximityBuffer.WriteData(rawBuffer, uncompressedWritten, playerVolume);
+            }
 
-                if (uncompressedWritten <= 0) return;
-
-                byte[] rawBuffer = voiceOutputStream.GetBuffer();
-
-                // 1. Просторовий голос від тіла гравця
-                if (!isMyOwnVoice && proximityBuffer != null)
+            // 2. Трансляція через рації
+            if (isRadio)
+            {
+                foreach (var radio in WalkieTalkie.AllRadios)
                 {
-                    proximityBuffer.WriteData(rawBuffer, uncompressedWritten, playerVolume);
-                }
+                    if (radio == null || !radio.isOn.Value) continue;
 
-                // 2. Трансляція через рації
-                if (isRadio)
-                {
-                    foreach (var radio in WalkieTalkie.AllRadios)
-                    {
-                        if (radio == null || !radio.isOn.Value) continue;
+                    // Пропускаємо лише ту конкретну рацію, яку тримає сам відправник,
+                    // щоб не відтворювати луну власного голосу назад у себе.
+                    // Не можна використовувати radio.IsOwner — він вказує на NetworkObject-власника
+                    // (сервер/хост), а не на гравця, що тримає рацію, через що хост
+                    // некоректно пропускав би запис у всі рації.
+                    if (isMyOwnVoice && radio.IsHeldByClient(senderClientId)) continue;
 
-                        // Пропускаємо лише ту конкретну рацію, яку тримає сам відправник,
-                        // щоб не відтворювати луну власного голосу назад у себе.
-                        // Не можна використовувати radio.IsOwner — він вказує на NetworkObject-власника
-                        // (сервер/хост), а не на гравця, що тримає рацію, через що хост
-                        // некоректно пропускав би запис у всі рації.
-                        if (isMyOwnVoice && radio.IsHeldByClient(senderClientId)) continue;
-
-                        radio.WriteVoiceData(rawBuffer, uncompressedWritten, playerVolume);
-                    }
+                    radio.WriteVoiceData(rawBuffer, uncompressedWritten, playerVolume);
                 }
             }
         }
@@ -390,9 +439,11 @@ namespace Player.Network
             voiceInputStream?.Dispose();
             voiceOutputStream?.Dispose();
             voiceAnalysisStream?.Dispose();
+            voiceCompressedReceiveStream?.Dispose();
             voiceInputStream = null;
             voiceOutputStream = null;
             voiceAnalysisStream = null;
+            voiceCompressedReceiveStream = null;
             base.OnNetworkDespawn();
         }
 
@@ -401,6 +452,7 @@ namespace Player.Network
             voiceInputStream?.Dispose();
             voiceOutputStream?.Dispose();
             voiceAnalysisStream?.Dispose();
+            voiceCompressedReceiveStream?.Dispose();
             base.OnDestroy();
         }
     }

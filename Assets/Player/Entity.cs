@@ -66,14 +66,25 @@ namespace Player
                                      !IsEffectActive(EffectType.Invincible);
         public event System.Action<Entity, NetworkObject> CapturedServer;
 
+        private static readonly List<Entity> spawnedEntities = new();
+        public static IReadOnlyList<Entity> SpawnedEntities => spawnedEntities;
+        public bool IsEnemyEntity { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetSpawnedEntities() => spawnedEntities.Clear();
+
         #region Initialization
 
         protected virtual void Awake()
         {
+            IsEnemyEntity = this is Enemy.Enemy;
+
             if (captureTransformation == null)
             {
                 captureTransformation = GetComponent<CaptureTransformationController>();
-                if (captureTransformation == null)
+
+
+            if (captureTransformation == null)
                 {
                     captureTransformation = gameObject.AddComponent<CaptureTransformationController>();
                 }
@@ -100,6 +111,8 @@ namespace Player
 
         public override void OnNetworkSpawn()
         {
+            if (!spawnedEntities.Contains(this)) spawnedEntities.Add(this);
+
             isDead.OnValueChanged += OnDeathStateChange;
             effects[EffectType.Freeze].OnValueChanged += HandleFreezeStateChange;
             effects[EffectType.Water].OnValueChanged += HandleWaterStateChange;
@@ -122,7 +135,9 @@ namespace Player
 
         public override void OnNetworkDespawn()
         {
+
             StopShockSound(force: true);
+            spawnedEntities.Remove(this);
             isDead.OnValueChanged -= OnDeathStateChange;
             effects[EffectType.Freeze].OnValueChanged -= HandleFreezeStateChange;
             effects[EffectType.Water].OnValueChanged -= HandleWaterStateChange;
@@ -130,6 +145,13 @@ namespace Player
         }
 
         #endregion
+
+        public override void OnDestroy()
+        {
+
+            spawnedEntities.Remove(this);
+            base.OnDestroy();
+        }
 
         public bool IsDead() => isDead.Value;
 
@@ -203,6 +225,7 @@ namespace Player
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
         private void PlayCaptureSequenceRpc(Vector3 collapsePoint, double serverStartTime)
         {
+
             StopShockSound(force: true);
             statusVisuals?.OnCapture();
             captureTransformation?.Play(collapsePoint, serverStartTime, captureSequenceDuration);
@@ -339,7 +362,8 @@ namespace Player
                     ClearAllEffectsServer();
                 }
                 statusVisuals?.SetDead(true);
-                StopShockSound(force: true);
+
+            StopShockSound(force: true);
                 KillEntity();
             }
             else

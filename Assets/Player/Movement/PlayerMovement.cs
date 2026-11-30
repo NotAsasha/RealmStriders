@@ -77,6 +77,7 @@ namespace Player.Movement
         private GameFileHandler fileHandler;
         private bool jumpRequested;
         private float maxFallSpeedThisFlight = 0f;
+        private bool isNonGameplayScene;
 
 
         public static PlayerMovement Instance;
@@ -100,8 +101,31 @@ namespace Player.Movement
             standingStepOffset = player.stepOffset;
         }
 
+        private void OnEnable()
+        {
+            SceneManager.activeSceneChanged += OnActiveSceneChanged;
+            RefreshActiveScene(SceneManager.GetActiveScene());
+        }
+
+        private void OnDisable()
+        {
+            SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+        }
+
+        private void OnActiveSceneChanged(Scene previous, Scene current)
+        {
+            RefreshActiveScene(current);
+        }
+
+        private void RefreshActiveScene(Scene scene)
+        {
+            string sceneName = scene.name;
+            isNonGameplayScene = sceneName == "Menu" || sceneName == "SteamBoot";
+        }
+
         public override void OnNetworkSpawn()
         {
+            RefreshActiveScene(SceneManager.GetActiveScene());
             isCrouching.OnValueChanged += OnCrouchChanged;
             if (human != null) human.isDead.OnValueChanged += OnDeathChanged;
             ApplyCrouch(IsCrouching);
@@ -328,12 +352,7 @@ namespace Player.Movement
             if (human != null && human.isDead.Value) return;
 
             // Не застосовувати гравітацію та рух, поки ще не завантажилась ігрова сцена (Lobby)
-            string activeSceneName = SceneManager.GetActiveScene().name;
-            if (activeSceneName == "Menu" || activeSceneName == "SteamBoot")
-            {
-                ResetMovementState();
-                return;
-            }
+            if (isNonGameplayScene) { ResetMovementState(); return; }
 
             if (human != null && human.IsEffectActive(EffectType.Freeze))
             {
@@ -353,8 +372,9 @@ namespace Player.Movement
 
 
             //Calculate movement direction and speed
-            Vector3 move = playerTransform.right * movementControls.ReadValue<Vector3>().x + playerTransform.forward * movementControls.ReadValue<Vector3>().z;
-            if (move.magnitude > 1) move.Normalize();
+            Vector3 moveInput = movementControls.ReadValue<Vector3>();
+            Vector3 move = playerTransform.right * moveInput.x + playerTransform.forward * moveInput.z;
+            if (move.sqrMagnitude > 1f) move.Normalize();
 
 
             //Jump
@@ -376,7 +396,7 @@ namespace Player.Movement
             float targetNoise = 0f;
 
 
-            if (player.isGrounded && horizontalVelocity.magnitude > 0.3f)
+            if (player.isGrounded && horizontalVelocity.sqrMagnitude > 0.09f)
             {
                 playerAudio.PlayFootstep(IsCrouching ? (isRunning ? 0.5f : 0.7f) : (isRunning ? 0.3f : 0.5f));
                 targetNoise = IsCrouching ? (isRunning ? walkNoiseRadius : walkNoiseRadius * crouchNoiseMultiplier) :

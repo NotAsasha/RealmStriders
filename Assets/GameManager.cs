@@ -7,7 +7,6 @@ using Portals;
 using Steam;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
@@ -50,6 +49,7 @@ public class GameManager : NetworkBehaviour
     private readonly Dictionary<ulong, Coroutine> lobbyRespawnRoutines = new();
     private const float LobbyRespawnDelay = 5f;
     private readonly List<Enemy.Enemy> missionTargets = new();
+    private readonly List<NetworkObject> itemCleanupBuffer = new();
     private int capturedTargetCount;
     private bool missionEnemiesReady;
 
@@ -543,14 +543,20 @@ public class GameManager : NetworkBehaviour
     }
     private void DestroyOutOfRangeItems()
     {
-        var toDelete = NetworkItemsHandler.Instance.activeSaveables
-        .Where(item => Vector3.Distance(item.transform.position, spawnPoint) > baseRadius)
-        .ToList();
-
-        foreach (var item in toDelete)
+        itemCleanupBuffer.Clear();
+        foreach (var item in NetworkItemsHandler.Instance.activeSaveables)
         {
-            item.Despawn(true);
+            if (item != null && !IsWithinBaseRange(item.transform.position))
+            {
+                itemCleanupBuffer.Add(item);
+            }
         }
+
+        for (int i = 0; i < itemCleanupBuffer.Count; i++)
+        {
+            itemCleanupBuffer[i].Despawn(true);
+        }
+        itemCleanupBuffer.Clear();
     }
 
     private void PreserveItemsBroughtToBase()
@@ -564,16 +570,22 @@ public class GameManager : NetworkBehaviour
             return;
         }
 
-        var missionItemsInBase = NetworkItemsHandler.Instance.activeSaveables
-            .Where(item => item != null
+        itemCleanupBuffer.Clear();
+        foreach (var item in NetworkItemsHandler.Instance.activeSaveables)
+        {
+            if (item != null
                 && item.IsSpawned
                 && item.IsSceneObject == true
                 && item.gameObject.scene == missionScene
                 && IsWithinBaseRange(item.transform.position))
-            .ToList();
+            {
+                itemCleanupBuffer.Add(item);
+            }
+        }
 
-        foreach (var item in missionItemsInBase)
+        for (int i = 0; i < itemCleanupBuffer.Count; i++)
         {
+            var item = itemCleanupBuffer[i];
             NetworkObject parentNetworkObject = item.transform.parent?.GetComponentInParent<NetworkObject>();
             NetworkObjectReference parentReference = parentNetworkObject != null
                 ? new NetworkObjectReference(parentNetworkObject)
@@ -591,6 +603,7 @@ public class GameManager : NetworkBehaviour
 
             PreserveItemClientRpc(new NetworkObjectReference(item), parentReference);
         }
+        itemCleanupBuffer.Clear();
     }
 
     [ClientRpc]

@@ -16,10 +16,14 @@ namespace Player.Equipment.Subwoofer
         [SerializeField] GameObject effectBubble;
         [SerializeField] Renderer indicator;
 
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+
         private float checkTimer = 0f;
         private const float CheckInterval = 0.5f;
         private Collider[] hitColliders = new Collider[10];
         private readonly HashSet<Entity> affectedEntitiesInTick = new();
+        private MaterialPropertyBlock indicatorBlock;
 
         public NetworkVariable<bool> isOn = new(
             false,
@@ -43,14 +47,22 @@ namespace Player.Equipment.Subwoofer
         {
             effectBubble.SetActive(newV);
 
+            Color indicatorColor = isOn.Value ? Color.green : Color.red;
+            if (indicator != null)
+            {
+                indicatorBlock ??= new MaterialPropertyBlock();
+                indicator.GetPropertyBlock(indicatorBlock);
+                indicatorBlock.SetColor(BaseColorId, indicatorColor);
+                indicatorBlock.SetColor(ColorId, indicatorColor);
+                indicator.SetPropertyBlock(indicatorBlock);
+            }
+
             if (isOn.Value) // turn on
             {
-                indicator.material.color = Color.green;
                 audioS.Play();
             }
             else // turn off
             {
-                indicator.material.color = Color.red;
                 audioS.Pause();
             }
         }

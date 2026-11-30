@@ -103,12 +103,12 @@ namespace Player.Equipment
 
         private void ClearEmission()
         {
+            mpb?.Clear();
+            if (renderers == null) return;
             foreach (var rend in renderers)
             {
                 if (rend == null) continue;
-                rend.GetPropertyBlock(mpb);
-                mpb.SetColor(EmissionColorId, Color.black);
-                rend.SetPropertyBlock(mpb);
+                rend.SetPropertyBlock(null);
             }
         }
 

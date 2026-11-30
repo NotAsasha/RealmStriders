@@ -1,4 +1,4 @@
-﻿//
+//
 // Copyright 2017-2023 Valve Corporation.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -223,6 +223,12 @@ namespace SteamAudio
                 mSource.Release();
                 mSource = null;
             }
+
+            if (mThis.IsAllocated)
+            {
+                mThis.Free();
+            }
+            GC.SuppressFinalize(this);
         }
 
         ~SteamAudioSource()

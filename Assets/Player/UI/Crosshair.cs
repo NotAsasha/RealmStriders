@@ -61,6 +61,13 @@ public class Crosshair : MonoBehaviour
     private float innerSpinAngle;
     private float outerSpinAngle;
     private float hoverPhase;
+    private bool hasAppliedState;
+    private float lastVisibility = -1f;
+    private float lastInteractBlend = -1f;
+    private float lastPulseNormalized = -1f;
+    private float lastInnerAngle = -1f;
+    private float lastOuterAngle = -1f;
+    private float lastHoverPhase = -1f;
 
     private void Awake()
     {
@@ -76,6 +83,8 @@ public class Crosshair : MonoBehaviour
 
         visibility = 0f;
         interactBlend = 0f;
+        hasAppliedState = false;
+        lastVisibility = -1f;
         ApplyVisualState(0f, 0f, 0f, 0f, 0f, 0f);
     }
 
@@ -168,6 +177,25 @@ public class Crosshair : MonoBehaviour
         float currentOuterAngle,
         float currentHoverPhase)
     {
+        if (hasAppliedState &&
+            Mathf.Abs(currentVisibility - lastVisibility) < 0.0001f &&
+            Mathf.Abs(currentInteractBlend - lastInteractBlend) < 0.0001f &&
+            Mathf.Abs(pulseNormalized - lastPulseNormalized) < 0.0001f &&
+            Mathf.Abs(currentInnerAngle - lastInnerAngle) < 0.0001f &&
+            Mathf.Abs(currentOuterAngle - lastOuterAngle) < 0.0001f &&
+            Mathf.Abs(currentHoverPhase - lastHoverPhase) < 0.0001f)
+        {
+            return;
+        }
+
+        hasAppliedState = true;
+        lastVisibility = currentVisibility;
+        lastInteractBlend = currentInteractBlend;
+        lastPulseNormalized = pulseNormalized;
+        lastInnerAngle = currentInnerAngle;
+        lastOuterAngle = currentOuterAngle;
+        lastHoverPhase = currentHoverPhase;
+
         if (canvasGroup != null)
         {
             canvasGroup.alpha = currentVisibility;
@@ -266,12 +294,16 @@ public class Crosshair : MonoBehaviour
     [ContextMenu("Preview Idle")]
     private void PreviewIdle()
     {
+        hasAppliedState = false;
+        lastVisibility = -1f;
         ApplyVisualState(1f, 0f, 0f, 0f, 0f, 0f);
     }
 
     [ContextMenu("Preview Interactable")]
     private void PreviewInteractable()
     {
+        hasAppliedState = false;
+        lastVisibility = -1f;
         ApplyVisualState(1f, 1f, 0f, -18f, 12f, 0.5f);
     }
 }
