@@ -156,7 +156,15 @@ namespace FileSystem.Scripts
             game.teamRating.Value = save.teamRating;
             game.lossRating.Value = save.lossRating;
             game.teamMoney.Value = save.teamMoney;
-            baseManager.baseUpgrades.Value = save.baseUpgrades;
+            int upgrades = save.baseUpgrades;
+#pragma warning disable CS0618
+            if ((upgrades & (int)BaseUpgrades.IsTerminalBought) != 0)
+            {
+                upgrades |= (int)BaseUpgrades.IsRadarBought;
+                upgrades &= ~(int)BaseUpgrades.IsTerminalBought;
+            }
+#pragma warning restore CS0618
+            baseManager.baseUpgrades.Value = upgrades;
             baseManager.PowerGrid?.RestoreChargeServer(save.baseChargePercent);
             return true;
         }

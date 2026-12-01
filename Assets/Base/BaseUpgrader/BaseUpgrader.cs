@@ -9,9 +9,9 @@ using System;
 public class BaseUpgrader : NetworkBehaviour
 {
     [Header("Prices")]
-    [SerializeField] private int terminalPrice = 200;
-    [SerializeField] private int detectionPrice = 300;
+    [SerializeField] private int radarPrice = 350;
     [SerializeField] private int beamPrice = 400;
+    [SerializeField] private int crafterPrice = 400;
     [SerializeField] private int casinoPrice = 300;
     [SerializeField] private int shieldPrice = 750;
     [SerializeField] private int chargerPrice = 250;
@@ -82,23 +82,22 @@ public class BaseUpgrader : NetworkBehaviour
             card.hoverFeedback.SetStatus(!purchased && (!unlocked || money < price),
                 purchased ? purchasedStatusColor : statusColor);
             card.statusLabel.text = purchased ? "PURCHASED" : !unlocked
-                ? prerequisite == BaseUpgrades.IsTerminalBought ? "REQUIRES DRONE" : "REQUIRES RADAR"
+                ? "REQUIRES RADAR"
                 : money < price ? "NOT ENOUGH MONEY" : "AVAILABLE";
         }
     }
 
     private static BaseUpgrades GetPrerequisite(BaseUpgrades upgrade) => upgrade switch
     {
-        BaseUpgrades.IsDetectionBought => BaseUpgrades.IsTerminalBought,
-        BaseUpgrades.IsBeamBought => BaseUpgrades.IsDetectionBought,
+        BaseUpgrades.IsBeamBought => BaseUpgrades.IsRadarBought,
         _ => BaseUpgrades.None
     };
 
     private int GetPrice(BaseUpgrades upgrade) => upgrade switch
     {
-        BaseUpgrades.IsTerminalBought => terminalPrice,
-        BaseUpgrades.IsDetectionBought => detectionPrice,
+        BaseUpgrades.IsRadarBought => radarPrice,
         BaseUpgrades.IsBeamBought => beamPrice,
+        BaseUpgrades.IsCrafterBought => crafterPrice,
         BaseUpgrades.IsCasinoBought => casinoPrice,
         BaseUpgrades.IsShieldBought => shieldPrice,
         BaseUpgrades.IsChargerBought => chargerPrice,
@@ -106,21 +105,21 @@ public class BaseUpgrader : NetworkBehaviour
     };
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    public void BuyTerminalServerRpc()
+    public void BuyRadarServerRpc()
     {
-        BuyUpgrade(BaseUpgrades.IsTerminalBought, terminalPrice);
-    }
-
-    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    public void BuyDetectionServerRpc()
-    {
-        BuyUpgrade(BaseUpgrades.IsDetectionBought, detectionPrice);
+        BuyUpgrade(BaseUpgrades.IsRadarBought, radarPrice);
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     public void BuyBeamServerRpc()
     {
         BuyUpgrade(BaseUpgrades.IsBeamBought, beamPrice);
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void BuyCrafterServerRpc()
+    {
+        BuyUpgrade(BaseUpgrades.IsCrafterBought, crafterPrice);
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]

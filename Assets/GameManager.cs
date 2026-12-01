@@ -1,4 +1,4 @@
-﻿using Base.Shop;
+using Base.Shop;
 using Enemy;
 using FileSystem.Scripts;
 using Game;
@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 public class GameManager : NetworkBehaviour
@@ -52,6 +53,8 @@ public class GameManager : NetworkBehaviour
     private readonly List<NetworkObject> itemCleanupBuffer = new();
     private int capturedTargetCount;
     private bool missionEnemiesReady;
+    private PortalManager subscribedPortalManager;
+    private Scene activeProbeScene;
 
     public bool IsResolvingMission => stopMissionRoutine != null;
     public static event System.Action FinalTargetsCaptured;
@@ -65,12 +68,15 @@ public class GameManager : NetworkBehaviour
         DontDestroyOnLoad(gameObject);
 
         spawner = GetComponent<EnemySpawner>();
+        ConfigureProbeStreaming();
     }
 
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
         SetupInputHandlers();
+        EnsurePortalSubscription();
+        ConfigureProbeStreaming();
         if (IsServer)
         {
             NetworkManager.OnClientDisconnectCallback += OnClientDisconnected;
@@ -95,6 +101,7 @@ public class GameManager : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         CleanupInputHandlers();
+        ClearPortalSubscription();
         if (NetworkManager != null) NetworkManager.OnClientDisconnectCallback -= OnClientDisconnected;
         if (stopMissionRoutine != null) StopCoroutine(stopMissionRoutine);
         stopMissionRoutine = null;
@@ -482,6 +489,8 @@ public class GameManager : NetworkBehaviour
         {
             SceneManager.SetActiveScene(loadedScene);
         }
+        EnsurePortalSubscription();
+        SyncLocalPlayerProbeScene();
         DynamicGI.UpdateEnvironment();
     }
 
@@ -489,11 +498,70 @@ public class GameManager : NetworkBehaviour
     {
         missionScene = default;
         Scene lobbyScene = SceneManager.GetSceneByName("Lobby");
-        if (lobbyScene.IsValid() && lobbyScene.isLoaded && SceneManager.GetActiveScene() != lobbyScene)
+        if (lobbyScene.IsValid() && lobbyScene.isLoaded)
         {
-            SceneManager.SetActiveScene(lobbyScene);
+            if (SceneManager.GetActiveScene() != lobbyScene)
+            {
+                SceneManager.SetActiveScene(lobbyScene);
+            }
+            SetActiveProbeScene(lobbyScene);
         }
         DynamicGI.UpdateEnvironment();
+    }
+
+    private void EnsurePortalSubscription()
+    {
+        PortalManager portalManager = PortalManager.Instance;
+        if (portalManager == null || subscribedPortalManager == portalManager) return;
+
+        ClearPortalSubscription();
+        subscribedPortalManager = portalManager;
+        subscribedPortalManager.OnTeleport += OnLocalPortalTeleport;
+    }
+
+    private void ClearPortalSubscription()
+    {
+        if (subscribedPortalManager != null)
+        {
+            subscribedPortalManager.OnTeleport -= OnLocalPortalTeleport;
+            subscribedPortalManager = null;
+        }
+    }
+
+    private void OnLocalPortalTeleport(Human human, bool isForward)
+    {
+        if (human == null || !human.IsOwner) return;
+        // isForward == false means the player just entered the mission; true means returned to Lobby.
+        Scene targetScene = isForward ? SceneManager.GetSceneByName("Lobby") : missionScene;
+        SetActiveProbeScene(targetScene);
+    }
+
+    private void SyncLocalPlayerProbeScene()
+    {
+        bool inLobby = PortalManager.Instance == null || PortalManager.Instance.isForward;
+        Scene targetScene = inLobby ? SceneManager.GetSceneByName("Lobby") : missionScene;
+        SetActiveProbeScene(targetScene);
+    }
+
+    private static void ConfigureProbeStreaming()
+    {
+        ProbeReferenceVolume prv = ProbeReferenceVolume.instance;
+        if (!prv.isInitialized) return;
+
+        // Avoid Editor's default loadMaxCellsPerFrame=true, which QuickSorts and loads
+        // all cells in a single frame on camera rotation or portal APV switches.
+        prv.EnableMaxCellStreaming(false);
+        prv.SetNumberOfCellsLoadedPerFrame(1);
+    }
+
+    private void SetActiveProbeScene(Scene targetScene)
+    {
+        if (!targetScene.IsValid() || !targetScene.isLoaded || activeProbeScene == targetScene) return;
+        if (!ProbeReferenceVolume.instance.isInitialized) return;
+
+        ConfigureProbeStreaming();
+        activeProbeScene = targetScene;
+        ProbeReferenceVolume.instance.SetActiveScene(targetScene);
     }
 
     private void OnClientSceneLoaded(ulong clientId, string sceneName, LoadSceneMode mode)

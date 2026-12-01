@@ -234,6 +234,11 @@ namespace Portals
         {
             if (cam == null) return;
 
+            // Mark portal RT cameras as Reflection so URP skips per-camera APV cell
+            // streaming (which otherwise thrashes against the main camera across scenes)
+            // and skips redundant fullscreen volumetric/painterly passes on the portal RT.
+            cam.cameraType = CameraType.Reflection;
+
             if (cam.targetTexture == null || cam.targetTexture.width != width || cam.targetTexture.height != height)
             {
                 if (cam.targetTexture != null)

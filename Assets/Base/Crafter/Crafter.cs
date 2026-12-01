@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Base.BaseUpgrader;
 using Player.Equipment;
 using TMPro;
 using Unity.Netcode;
@@ -92,9 +93,12 @@ namespace Base.Crafting
             base.OnNetworkDespawn();
         }
 
+        private static bool IsCrafterBought => BaseManager.Instance != null &&
+            (BaseManager.Instance.baseUpgrades.Value & (int)BaseUpgrades.IsCrafterBought) != 0;
+
         public void RegisterItem(int socketIndex, Item item)
         {
-            if (!IsServer || isCrafting.Value || !IsValidSocket(socketIndex) || item == null ||
+            if (!IsServer || !IsCrafterBought || isCrafting.Value || !IsValidSocket(socketIndex) || item == null ||
                 !item.IsSpawned || item.transform.parent != null)
                 return;
 
@@ -203,7 +207,7 @@ namespace Base.Crafting
 
         private void TryStartCraftServer()
         {
-            if (!IsServer || isCrafting.Value || craftRoutine != null ||
+            if (!IsServer || !IsCrafterBought || isCrafting.Value || craftRoutine != null ||
                 socketItems[0] == null || socketItems[1] == null)
                 return;
 

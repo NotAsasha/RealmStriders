@@ -290,7 +290,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: View the entire map from the base.
+  m_text: Combine equipment and cages to craft upgrades.
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -2479,7 +2479,7 @@ MonoBehaviour:
         m_CallState: 2
       - m_Target: {fileID: 3387458183286657816}
         m_TargetAssemblyTypeName: BaseUpgrader, Assembly-CSharp
-        m_MethodName: BuyDetectionServerRpc
+        m_MethodName: BuyRadarServerRpc
         m_Mode: 1
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
@@ -4198,7 +4198,7 @@ GameObject:
   - component: {fileID: 6900214844093424035}
   - component: {fileID: 4946585148454587036}
   m_Layer: 10
-  m_Name: Drone
+  m_Name: Crafter
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -6523,9 +6523,9 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 192661227359676639}
   - {fileID: 7265723257237766712}
   - {fileID: 5646094269431947940}
+  - {fileID: 192661227359676639}
   - {fileID: 7556634471270004180}
   - {fileID: 7917452750321335670}
   - {fileID: 4935540848631140577}
@@ -6663,7 +6663,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: REQUIRES DRONE
+  m_text: AVAILABLE
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -9592,7 +9592,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Drone
+  m_text: Crafter
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -11215,21 +11215,13 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BaseUpgrader
   ShowTopMostFoldoutHeaderGroup: 1
-  terminalPrice: 200
-  detectionPrice: 300
+  radarPrice: 350
   beamPrice: 400
+  crafterPrice: 400
   casinoPrice: 300
   shieldPrice: 750
   chargerPrice: 250
   upgradeCards:
-  - upgrade: 1
-    background: {fileID: 4007877700618552564}
-    purchasedIndicator: {fileID: 2986097612200811287}
-    buyButton: {fileID: 3897662371733111196}
-    buttonLabel: {fileID: 5288617975233428399}
-    statusLabel: {fileID: 6938267409059295844}
-    priceLabel: {fileID: 8138322535272427466}
-    hoverFeedback: {fileID: 4946585148454587036}
   - upgrade: 2
     background: {fileID: 8951443357114058163}
     purchasedIndicator: {fileID: 555906490060619111}
@@ -11246,6 +11238,14 @@ MonoBehaviour:
     statusLabel: {fileID: 6948533620350471151}
     priceLabel: {fileID: 5422433295280222601}
     hoverFeedback: {fileID: 8429354709787786843}
+  - upgrade: 64
+    background: {fileID: 4007877700618552564}
+    purchasedIndicator: {fileID: 2986097612200811287}
+    buyButton: {fileID: 3897662371733111196}
+    buttonLabel: {fileID: 5288617975233428399}
+    statusLabel: {fileID: 6938267409059295844}
+    priceLabel: {fileID: 8138322535272427466}
+    hoverFeedback: {fileID: 4946585148454587036}
   - upgrade: 8
     background: {fileID: 769773540623874016}
     purchasedIndicator: {fileID: 7102477708144845855}
@@ -11313,6 +11313,7 @@ MonoBehaviour:
   terminalCanvas: {fileID: 3013050711042986232}
   cameraPoint: {fileID: 7837431273183339094}
   interactSound: {fileID: 0}
+  serverInteractionReach: 4
   prefabId: 10
   isTaken:
     UpdateTraits:
@@ -12792,7 +12793,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Pinpoint entities on the drone map.
+  m_text: View the map and pinpoint entities from the base.
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -13366,7 +13367,7 @@ GameObject:
   - component: {fileID: 3503510072330751753}
   - component: {fileID: 8581002973949454456}
   m_Layer: 10
-  m_Name: Detection
+  m_Name: Radar
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -14439,7 +14440,7 @@ MonoBehaviour:
         m_CallState: 2
       - m_Target: {fileID: 3387458183286657816}
         m_TargetAssemblyTypeName: BaseUpgrader, Assembly-CSharp
-        m_MethodName: BuyTerminalServerRpc
+        m_MethodName: BuyCrafterServerRpc
         m_Mode: 1
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
@@ -15265,7 +15266,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 300
+  m_text: 350 CR
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -15719,7 +15720,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 200
+  m_text: 400 CR
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}

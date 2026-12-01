@@ -9,12 +9,14 @@ namespace Base.BaseUpgrader
     public enum BaseUpgrades : int
     {
         None = 0,         // 00000000
-        IsTerminalBought = 1 << 0,    // 00000001 (1)
-        IsDetectionBought = 1 << 1,    // 00000010 (2)
-        IsBeamBought = 1 << 2,    // 00000100 (4)
-        IsCasinoBought = 1 << 3,// 00001000 (8)
-        IsShieldBought = 1 << 4, // 00010000 (16)
-        IsChargerBought = 1 << 5, // 00100000 (32)
+        [Obsolete("Merged into IsRadarBought.")]
+        IsTerminalBought = 1 << 0,    // 00000001 (1) - legacy Drone flag
+        IsRadarBought = 1 << 1,       // 00000010 (2) - merged Drone + Radar
+        IsBeamBought = 1 << 2,        // 00000100 (4)
+        IsCasinoBought = 1 << 3,      // 00001000 (8)
+        IsShieldBought = 1 << 4,      // 00010000 (16)
+        IsChargerBought = 1 << 5,     // 00100000 (32)
+        IsCrafterBought = 1 << 6,     // 01000000 (64)
     }
 
     public class BaseManager : NetworkBehaviour
@@ -25,6 +27,7 @@ namespace Base.BaseUpgrader
         [SerializeField] private NetworkObject shieldButton;
         [SerializeField] private GameObject casinoWall;
         [SerializeField] private NetworkObject charger;
+        [SerializeField] private NetworkObject crafter;
 
         [Header("Casino Respawn")]
         [Tooltip("CasinoMonster prefab (NetworkObject) to spawn when the wall re-appears.")]
@@ -72,12 +75,14 @@ namespace Base.BaseUpgrader
             if (radarButton) radarButton.gameObject.SetActive(true);
             if (shieldButton) shieldButton.gameObject.SetActive(true);
             if (charger) charger.gameObject.SetActive(true);
+            if (crafter) crafter.gameObject.SetActive(true);
 
             // Початково приховуємо візуал та колайдери до перевірки збереження/покупки
             SetUpgradeActive(radarTerminal, false);
             SetUpgradeActive(radarButton, false);
             SetUpgradeActive(shieldButton, false);
             SetUpgradeActive(charger, false);
+            SetUpgradeActive(crafter, false);
         }
 
         public override void OnNetworkSpawn()
@@ -99,6 +104,10 @@ namespace Base.BaseUpgrader
             {
                 Debug.LogWarning("[Base] charger is not assigned.", this);
             }
+            if (!crafter)
+            {
+                Debug.LogWarning("[Base] crafter is not assigned.", this);
+            }
 
             if (!powerGrid)
             {
@@ -117,30 +126,30 @@ namespace Base.BaseUpgrader
                 Debug.LogError("[Base] radarCamera is missing on Radar.", radar);
             }
 
-            baseUpgrades.OnValueChanged += OnTerminalBoughtChanged;
-            baseUpgrades.OnValueChanged += OnDetectionBoughtChanged;
+            baseUpgrades.OnValueChanged += OnRadarBoughtChanged;
             baseUpgrades.OnValueChanged += OnBeamBoughtChanged;
             baseUpgrades.OnValueChanged += OnCasinoBoughtChanged;
             baseUpgrades.OnValueChanged += OnShieldBoughtChanged;
             baseUpgrades.OnValueChanged += OnChargerBoughtChanged;
+            baseUpgrades.OnValueChanged += OnCrafterBoughtChanged;
 
             // Застосовуємо поточний стан (важливо для пізно підключених клієнтів)
-            OnTerminalBoughtChanged(0, baseUpgrades.Value);
-            OnDetectionBoughtChanged(0, baseUpgrades.Value);
+            OnRadarBoughtChanged(0, baseUpgrades.Value);
             OnBeamBoughtChanged(0, baseUpgrades.Value);
             OnCasinoBoughtChanged(0, baseUpgrades.Value);
             OnShieldBoughtChanged(0, baseUpgrades.Value);
             OnChargerBoughtChanged(0, baseUpgrades.Value);
+            OnCrafterBoughtChanged(0, baseUpgrades.Value);
         }
 
         public override void OnNetworkDespawn()
         {
-            baseUpgrades.OnValueChanged -= OnTerminalBoughtChanged;
-            baseUpgrades.OnValueChanged -= OnDetectionBoughtChanged;
+            baseUpgrades.OnValueChanged -= OnRadarBoughtChanged;
             baseUpgrades.OnValueChanged -= OnBeamBoughtChanged;
             baseUpgrades.OnValueChanged -= OnCasinoBoughtChanged;
             baseUpgrades.OnValueChanged -= OnShieldBoughtChanged;
             baseUpgrades.OnValueChanged -= OnChargerBoughtChanged;
+            baseUpgrades.OnValueChanged -= OnCrafterBoughtChanged;
         }
 
         #endregion
@@ -176,29 +185,24 @@ namespace Base.BaseUpgrader
             }
         }
 
-        private void OnTerminalBoughtChanged(int _, int current)
+        private void OnRadarBoughtChanged(int _, int current)
         {
-            bool isBought = (current & (int)BaseUpgrades.IsTerminalBought) != 0;
+            bool isBought = (current & (int)BaseUpgrades.IsRadarBought) != 0;
             SetUpgradeActive(radarTerminal, isBought);
+
+            if (!IsClient || !radarCamera) return;
+            int mask = radarOnlyLayer.value;
+
+            if (isBought)
+                radarCamera.cullingMask |= mask;
+            else
+                radarCamera.cullingMask &= ~mask;
         }
 
         private void OnBeamBoughtChanged(int _, int current)
         {
             bool isBought = (current & (int)BaseUpgrades.IsBeamBought) != 0;
             SetUpgradeActive(radarButton, isBought);
-        }
-
-        private void OnDetectionBoughtChanged(int _, int current)
-        {
-            if (!IsClient || !radarCamera) return;
-            int mask = radarOnlyLayer.value;
-
-            bool isBought = (current & (int)BaseUpgrades.IsDetectionBought) != 0;
-
-            if (isBought)
-                radarCamera.cullingMask |= mask;
-            else
-                radarCamera.cullingMask &= ~mask;
         }
 
         private void OnCasinoBoughtChanged(int _, int current)
@@ -218,6 +222,12 @@ namespace Base.BaseUpgrader
         {
             bool isBought = (current & (int)BaseUpgrades.IsChargerBought) != 0;
             SetUpgradeActive(charger, isBought);
+        }
+
+        private void OnCrafterBoughtChanged(int _, int current)
+        {
+            bool isBought = (current & (int)BaseUpgrades.IsCrafterBought) != 0;
+            SetUpgradeActive(crafter, isBought);
         }
 
         #endregion

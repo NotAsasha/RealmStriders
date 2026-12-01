@@ -47,10 +47,10 @@ namespace Base.Radar
         private double nextOcclusionCheck;
         private bool screenUnoccluded;
 
-        private bool IsTerminalBought => BaseManager.Instance != null &&
-            (BaseManager.Instance.baseUpgrades.Value & (int)BaseUpgrades.IsTerminalBought) != 0;
+        private bool IsRadarBought => BaseManager.Instance != null &&
+            (BaseManager.Instance.baseUpgrades.Value & (int)BaseUpgrades.IsRadarBought) != 0;
 
-        public int PowerDemand => !IsTerminalBought ? 0 : (isPowered ? 4 : 2);
+        public int PowerDemand => !IsRadarBought ? 0 : (isPowered ? 4 : 2);
         public int Priority => 100;
         public bool IsPowered => isPowered;
 
@@ -184,7 +184,7 @@ namespace Base.Radar
         public void SpawnBeamServerRpc()
         {
             // Called by the physical radar button after its server-side interaction check.
-            if (!IsServer || !IsSpawned || !IsTerminalBought ||
+            if (!IsServer || !IsSpawned || !IsRadarBought ||
                 (BaseManager.Instance.baseUpgrades.Value & (int)BaseUpgrades.IsBeamBought) == 0 ||
                 !isPowered || powerGrid == null || powerGrid.IsGridOverloaded.Value || beamPrefab == null) return;
 
@@ -287,7 +287,7 @@ namespace Base.Radar
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         private void UpdateCrosshairServerRpc(Vector2 pos, RpcParams rpc = default)
         {
-            if (!IsOperatedByServer(rpc.Receive.SenderClientId) || !IsTerminalBought || !isPowered ||
+            if (!IsOperatedByServer(rpc.Receive.SenderClientId) || !IsRadarBought || !isPowered ||
                 !float.IsFinite(pos.x) || !float.IsFinite(pos.y) ||
                 Mathf.Abs(pos.x) > border.x || Mathf.Abs(pos.y) > border.y) return;
 

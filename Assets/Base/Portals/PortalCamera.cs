@@ -1,5 +1,7 @@
 using Player.Movement;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Portals
 {
@@ -23,12 +25,15 @@ namespace Portals
         private readonly Plane[] frustumPlanes = new Plane[6];
         private float lastVisibleTime;
         private const float SleepHysteresisTime = 0.35f;
+        private static readonly List<Terrain> ActiveTerrainsBuffer = new();
+        private readonly List<Terrain> suppressedFoliageTerrains = new();
 
         private void Awake()
         {
             portalCam = GetComponent<Camera>();
             if (portalCam != null)
             {
+                portalCam.cameraType = CameraType.Reflection;
                 originalCullingMask = portalCam.cullingMask;
                 SetCameraRendering(false);
             }
@@ -49,11 +54,55 @@ namespace Portals
             }
             lastVisibleTime = float.NegativeInfinity;
             SetCameraRendering(false);
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
         }
 
         private void OnDisable()
         {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            RestoreTerrainFoliage();
             SetCameraRendering(false);
+        }
+
+        private void OnBeginCameraRendering(ScriptableRenderContext context, Camera cam)
+        {
+            if (cam != portalCam) return;
+
+            // Legacy non-instanced Terrain grass builds a ~140-220ms per-camera CPU detail
+            // cache even for CameraB sitting underground in Lobby (~48m below Field's Terrain).
+            // Only suppress foliage for terrains far above this portal camera so the Base-side
+            // portal camera (CameraA, positioned in the mission) still renders grass normally.
+            RestoreTerrainFoliage();
+            ActiveTerrainsBuffer.Clear();
+            Terrain.GetActiveTerrains(ActiveTerrainsBuffer);
+            float camY = cam.transform.position.y;
+            for (int i = 0; i < ActiveTerrainsBuffer.Count; i++)
+            {
+                Terrain terrain = ActiveTerrainsBuffer[i];
+                if (terrain != null && terrain.drawTreesAndFoliage && camY < terrain.transform.position.y - 10f)
+                {
+                    terrain.drawTreesAndFoliage = false;
+                    suppressedFoliageTerrains.Add(terrain);
+                }
+            }
+        }
+
+        private void OnEndCameraRendering(ScriptableRenderContext context, Camera cam)
+        {
+            if (cam != portalCam) return;
+            RestoreTerrainFoliage();
+        }
+
+        private void RestoreTerrainFoliage()
+        {
+            for (int i = 0; i < suppressedFoliageTerrains.Count; i++)
+            {
+                Terrain terrain = suppressedFoliageTerrains[i];
+                if (terrain != null) terrain.drawTreesAndFoliage = true;
+            }
+            suppressedFoliageTerrains.Clear();
         }
 
         private void LateUpdate()
