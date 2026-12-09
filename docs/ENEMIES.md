@@ -23,9 +23,10 @@ its rating + 2, capped by
 `EnemySpawner.maximumThreatBudget` (code default 20) and by what fits in the
 mission payload at the unlocked tiers. Each spawn-pool tier costs its index,
 from 1 to 5. The generator chooses a feasible
-enemy count, then spends the whole budget without exceeding the unlocked tier
-or the seven-target payload limit. Results are shuffled. A budget of 20 can
-produce four tier-5 targets or a larger mixed group. Weak tiers remain eligible
+enemy count, then spends the whole budget without exceeding the unlocked tier,
+`EnemySpawner.maximumMissionEnemies` (code default 5) or the seven-target
+payload limit. Results are shuffled. A budget of 20 can
+produce four tier-5 targets or a five-target mixed group. Weak tiers remain eligible
 at high ratings.
 
 Ordinary mission cards average the rolled pool tiers. Capture difficulty comes
@@ -57,11 +58,38 @@ the target's rounded danger level. Zero and one effective star both use
 - Sleeping or invincible entities cannot accumulate capture progress or enter
   the server capture sequence. Static in-base CasinoMonster and LureMan become
   capturable only after their wake-up sequence clears those effects.
+- Capture progress is owned on `Entity` (`captureProgressNet`) so multiple
+  `LeafBlower` beams combine progress on the same target with a cooperative
+  synergy bonus (`+35%` per additional simultaneous capturer) and keep the
+  tether alive if one player loses sight.
+- Applying `Freeze` or a new weakness stack while an entity is actively
+  tethered triggers an **Assist Surge** (`+18%` capture progress with a brief
+  per-entity cooldown) and flashes the containment field.
+- While tethered and unfrozen, enemies experience tether drag (stronger on
+  weakened targets and multi-beam tethers) and trigger active **struggle
+  bursts** at `35%` and `70%` progress: screaming, alerting nearby enemies and
+  performing monster-specific resistance (e.g. `Runner` sharp lateral zig-zag,
+  `Grabar` eye-lock lunge, `Shocker` defensive charge when not wet, `LureMan`
+  wide-radius distress lure, `CasinoMonster` aggressive scramble). Freezing an
+  enemy suppresses struggle bursts.
 - The holder and their child colliders are excluded from target detection;
   dropping removes that exclusion.
-- Losing sight retains the target/progress but pauses capture. After one second
-  without reacquiring that target, progress loses 20% of the required capture
-  time, repeating each second until reacquired or empty.
+- Losing all active tethers retains target progress for a 1-second grace
+  period, then smoothly decays at 20% per second until re-tethered or empty.
+- Capture and status visuals use dedicated URP shaders (`BeamEffect.shader`,
+  `WaterStream.shader`, `ContainmentField.shader`, `EntityCaptureOverlay.shader`,
+  registered in `GameplayShaderWarmupAuthoring.cs`): `LeafBlower` projects a
+  chaotic, volumetric Ghostbusters-style plasma proton stream (coaxial core +
+  outer plasma jacket + crackling electric wraps + wild outer stray filaments,
+  evaluated post-IK at execution order `120`) that converges on walls/surfaces
+  when free-firing and latches onto locked targets, paired with a minimalist
+  housing progress bar and charge readout; `Taser` fires multi-branch jagged
+  arcs (amplified on wet combos); `WaterGun` sprays a unified ballistic liquid
+  stream with surface splash and mist; `EntityStatusVisuals` renders cracked
+  cyan vulnerability shards above the target showing only active `weakStacks`
+  (preserving `Scanner`'s exclusive star-count readout), a direct-on-model
+  hexagonal containment energy overlay shader strictly during active tethering,
+  cold blue surface Freeze lightning arcs, and Water drips/foot ripples.
 
 Flashbang holds 100 charge and spends 50 per use. It remains in the inventory
 when empty and can be recharged. Its indicator is green at 100%, yellow at

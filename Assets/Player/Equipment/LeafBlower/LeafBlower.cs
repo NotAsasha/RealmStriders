@@ -23,6 +23,10 @@ namespace Player.Equipment.LeafBlower
         [SerializeField] private AudioClip captureLoopSound;
         [SerializeField] private AudioClip captureStopSound;
         [SerializeField] private AudioClip captureSuccessSound;
+        [Header("Connect Target Audio")]
+        [Tooltip("Аудіокліп звуку захоплення/підключення променя до цілі")]
+        [SerializeField] private AudioClip connectTargetSound;
+        [SerializeField, Range(0f, 1f)] private float connectTargetVolume = 0.85f;
         [Header("Lost Target Audio")]
         [Tooltip("AudioSource для відтворення звуку втрати цілі (призначається в інспекторі)")]
         [SerializeField] private AudioSource lostTargetAudioSource;
@@ -51,9 +55,30 @@ namespace Player.Equipment.LeafBlower
             NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Server
         );
+        public readonly NetworkVariable<ulong> LockedTargetNetId = new(
+            ulong.MaxValue,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server
+        );
+        public readonly NetworkVariable<bool> TargetLostSight = new(
+            false,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server
+        );
+        public readonly NetworkVariable<int> TargetBaseStars = new(
+            0,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server
+        );
+        public readonly NetworkVariable<int> TargetEffectiveStars = new(
+            0,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server
+        );
         public float CaptureProgress => CaptureProgressNormalized.Value;
 
         EntityDetector detector;
+        LeafBlowerBeamVisuals beamVisuals;
         Entity currentTarget;
         private float currentCaptureProgress;
         float validationTimer;
@@ -69,6 +94,23 @@ namespace Player.Equipment.LeafBlower
         float nextAimUpdateTime;
         private float lastFeedbackProgress = -1f;
         private bool lastFeedbackOn;
+        private Image sliderFillImage;
+
+        private static readonly Color MinimalCaptureStartColor = new Color(1.0f, 0.54f, 0.12f, 0.96f);
+        private static readonly Color MinimalCaptureReadyColor = new Color(0.16f, 0.95f, 1.0f, 1.0f);
+        private static readonly Color MinimalChargeNormalColor = new Color(0.84f, 0.96f, 1.0f, 0.92f);
+        private static readonly Color MinimalChargeWarnColor = new Color(1.0f, 0.68f, 0.20f, 0.95f);
+        private static readonly Color MinimalChargeCriticalColor = new Color(1.0f, 0.28f, 0.22f, 0.98f);
+
+        public override void Awake()
+        {
+            base.Awake();
+            beamVisuals = GetComponent<LeafBlowerBeamVisuals>();
+            if (beamVisuals == null)
+            {
+                beamVisuals = gameObject.AddComponent<LeafBlowerBeamVisuals>();
+            }
+        }
 
         private void Start()
         {
@@ -86,6 +128,14 @@ namespace Player.Equipment.LeafBlower
                 captureSlider.minValue = 0f;
                 captureSlider.maxValue = 1f;
                 captureSlider.SetValueWithoutNotify(0f);
+                if (captureSlider.fillRect != null)
+                {
+                    sliderFillImage = captureSlider.fillRect.GetComponent<Image>();
+                    if (sliderFillImage != null)
+                    {
+                        sliderFillImage.color = new Color(MinimalCaptureStartColor.r, MinimalCaptureStartColor.g, MinimalCaptureStartColor.b, 0f);
+                    }
+                }
             }
         }
 
@@ -100,6 +150,11 @@ namespace Player.Equipment.LeafBlower
 
         public override void OnNetworkDespawn()
         {
+            if (IsServer && currentTarget != null)
+            {
+                currentTarget.UnregisterCapturerServer(NetworkObjectId);
+                currentTarget = null;
+            }
             isOn.OnValueChanged -= SwitchState;
             Charge.OnValueChanged -= UpdateChargeText;
             base.OnNetworkDespawn();
@@ -159,13 +214,10 @@ namespace Player.Equipment.LeafBlower
                 else soundProducer.StopContinuousNoise();
             }
 
-            if (particle != null && newV)
+            if (particle != null)
             {
-                particle.Play();
-            }
-            else if (particle != null)
-            {
-                particle.Stop();
+                // Legacy ForceField particle cloud is replaced by LeafBlowerBeamVisuals Bezier energy tethers.
+                particle.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             }
 
             UpdateCaptureAudio(newV);
@@ -189,15 +241,21 @@ namespace Player.Equipment.LeafBlower
                 return;
             }
 
-            if (currentTarget != null && !currentTarget.CanBeCaptured)
+            if (currentTarget != null)
             {
-                ResetCaptureProgress();
-            }
+                if (currentTarget.IsBeingCaptured)
+                {
+                    Vector3 burstPos = currentTarget.GetVisualCenterWorld();
+                    PlayCaptureSuccessSoundRpc(burstPos);
+                    isOn.Value = false;
+                    ResetCaptureProgress();
+                    return;
+                }
 
-            if (!targetIsValid && currentTarget != null)
-            {
-                lostTargetTimer += Time.deltaTime;
-                ApplyLostTargetPenalty();
+                if (!currentTarget.CanBeCaptured)
+                {
+                    ResetCaptureProgress();
+                }
             }
 
             validationTimer += Time.deltaTime;
@@ -205,7 +263,8 @@ namespace Player.Equipment.LeafBlower
 
             if (!isOn.Value) return;
 
-            if (validationTimer >= validationInterval)
+            float effectiveValidationInterval = Mathf.Min(validationInterval, 0.12f);
+            if (validationTimer >= effectiveValidationInterval)
             {
                 validationTimer = 0f;
                 ValidateTarget();
@@ -214,15 +273,23 @@ namespace Player.Equipment.LeafBlower
             if (targetIsValid && currentTarget != null)
             {
                 float requiredHoldTime = CalculateRequiredHoldTime(currentTarget);
-                currentCaptureProgress = requiredHoldTime > 0f
-                    ? Mathf.Clamp01(currentCaptureProgress + Time.deltaTime / requiredHoldTime)
-                    : 1f;
+                float ratePerSecond = requiredHoldTime > 0f ? 1f / requiredHoldTime : 10f;
+                currentTarget.RegisterOrUpdateCapturerServer(NetworkObjectId, ratePerSecond, transform.position);
 
-                if (currentCaptureProgress >= 1f && currentTarget.TryCaptureServer())
+                currentCaptureProgress = currentTarget.CaptureProgress;
+                SyncTargetMetadataServer(currentTarget, lostSight: false);
+            }
+            else if (currentTarget != null)
+            {
+                currentTarget.UnregisterCapturerServer(NetworkObjectId);
+                currentCaptureProgress = currentTarget.CaptureProgress;
+                if (currentCaptureProgress <= 0.001f)
                 {
-                    PlayCaptureSuccessSoundRpc();
-                    isOn.Value = false;
                     ResetCaptureProgress();
+                }
+                else
+                {
+                    SyncTargetMetadataServer(currentTarget, lostSight: true);
                 }
             }
 
@@ -324,18 +391,45 @@ namespace Player.Equipment.LeafBlower
                 return;
             }
 
+            bool newlyLocked = detectedTarget != currentTarget || !targetIsValid;
+
             if (detectedTarget != currentTarget)
             {
-                if (currentTarget != null && targetIsValid)
+                if (currentTarget != null)
                 {
-                    PlayLostTargetSoundRpc();
+                    currentTarget.UnregisterCapturerServer(NetworkObjectId);
+                    if (targetIsValid)
+                    {
+                        PlayLostTargetSoundRpc();
+                    }
                 }
-                ResetCaptureProgress();
+                currentCaptureProgress = detectedTarget.CaptureProgress;
+                lostTargetTimer = 0f;
             }
 
             currentTarget = detectedTarget;
             lostTargetTimer = 0f;
             targetIsValid = true;
+            SyncTargetMetadataServer(currentTarget, lostSight: false);
+
+            if (newlyLocked)
+            {
+                PlayConnectTargetSoundRpc();
+            }
+        }
+
+        private void SyncTargetMetadataServer(Entity target, bool lostSight)
+        {
+            if (!IsServer || !IsSpawned) return;
+
+            ulong netId = target != null && target.IsSpawned ? target.NetworkObjectId : ulong.MaxValue;
+            int baseStars = target != null ? target.BaseDangerStars : 0;
+            int effStars = target != null ? target.EffectiveDangerStars : 0;
+
+            if (LockedTargetNetId.Value != netId) LockedTargetNetId.Value = netId;
+            if (TargetLostSight.Value != lostSight) TargetLostSight.Value = lostSight;
+            if (TargetBaseStars.Value != baseStars) TargetBaseStars.Value = baseStars;
+            if (TargetEffectiveStars.Value != effStars) TargetEffectiveStars.Value = effStars;
         }
 
         public float CalculateRequiredHoldTime(Entity target)
@@ -350,13 +444,25 @@ namespace Player.Equipment.LeafBlower
 
         private void ResetCaptureProgress()
         {
+            if (IsServer && currentTarget != null)
+            {
+                currentTarget.UnregisterCapturerServer(NetworkObjectId);
+            }
+
             currentTarget = null;
             currentCaptureProgress = 0f;
             validationTimer = 0f;
             lostTargetTimer = 0f;
             targetIsValid = false;
 
-            if (IsServer) CaptureProgressNormalized.Value = 0f;
+            if (IsServer && IsSpawned)
+            {
+                CaptureProgressNormalized.Value = 0f;
+                LockedTargetNetId.Value = ulong.MaxValue;
+                TargetLostSight.Value = false;
+                TargetBaseStars.Value = 0;
+                TargetEffectiveStars.Value = 0;
+            }
         }
 
         private void ApplyLostTargetPenalty()
@@ -374,6 +480,9 @@ namespace Player.Equipment.LeafBlower
         {
             float progress = CaptureProgressNormalized.Value;
             bool on = isOn.Value;
+
+            UpdateBeamVisuals(on, progress);
+
             if (!on && Mathf.Approximately(lastFeedbackProgress, progress) && !lastFeedbackOn)
             {
                 return;
@@ -392,17 +501,87 @@ namespace Player.Equipment.LeafBlower
                 }
             }
 
-            if (particle != null)
-            {
-                var emission = particle.emission;
-                emission.rateOverTimeMultiplier = baseEmissionRate * (1f + progress);
-            }
-
             if (captureSlider != null)
             {
                 captureSlider.SetValueWithoutNotify(progress);
+                if (sliderFillImage != null)
+                {
+                    if (progress <= 0.005f)
+                    {
+                        sliderFillImage.color = new Color(MinimalCaptureStartColor.r, MinimalCaptureStartColor.g, MinimalCaptureStartColor.b, 0f);
+                    }
+                    else
+                    {
+                        sliderFillImage.color = Color.Lerp(MinimalCaptureStartColor, MinimalCaptureReadyColor, progress);
+                    }
+                }
+            }
+        }
+
+        private void UpdateBeamVisuals(bool on, float progress)
+        {
+            if (beamVisuals == null) return;
+
+            Entity visualTarget = ResolveLockedTargetClient(LockedTargetNetId.Value);
+            ResolveVisualAimRay(out Vector3 rayOrigin, out Vector3 rayDir, out bool hasCameraAim, out bool isLocallyHeld);
+            float maxRange = detector != null ? detector.ViewDistance : 10f;
+            LayerMask wallMask = detector != null ? detector.WallLayer : 1;
+
+            beamVisuals.SetVisualState(
+                on,
+                rayOrigin,
+                rayDir,
+                maxRange,
+                wallMask,
+                hasCameraAim,
+                isLocallyHeld,
+                visualTarget,
+                progress,
+                TargetEffectiveStars.Value,
+                TargetLostSight.Value);
+        }
+
+        private void ResolveVisualAimRay(out Vector3 origin, out Vector3 forward, out bool hasCameraAim, out bool isLocallyHeld)
+        {
+            if (NetworkManager.Singleton != null &&
+                IsHeldByClient(NetworkManager.Singleton.LocalClientId) &&
+                aimCamera != null)
+            {
+                origin = aimCamera.transform.position;
+                forward = aimCamera.transform.forward;
+                hasCameraAim = true;
+                isLocallyHeld = true;
+                return;
             }
 
+            isLocallyHeld = false;
+            if (isCurrentlyHeld && aimForward.Value.sqrMagnitude > 0.001f)
+            {
+                origin = aimOrigin.Value;
+                forward = aimForward.Value.normalized;
+                hasCameraAim = true;
+                return;
+            }
+
+            origin = transform.TransformPoint(new Vector3(0f, -0.03f, 0.37f));
+            forward = transform.forward;
+            hasCameraAim = false;
+        }
+
+        private static Entity ResolveLockedTargetClient(ulong targetNetId)
+        {
+            if (targetNetId == ulong.MaxValue || NetworkManager.Singleton == null || NetworkManager.Singleton.SpawnManager == null)
+            {
+                return null;
+            }
+
+            if (NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(targetNetId, out NetworkObject netObj) &&
+                netObj != null)
+            {
+                return netObj.GetComponent<Entity>();
+            }
+
+            return null;
         }
 
         public override Quaternion GetRemoteGripRotation(Inventory inventory)
@@ -414,7 +593,12 @@ namespace Player.Equipment.LeafBlower
         {
             if (chargeText != null)
             {
-                chargeText.text = $"{Mathf.Clamp(charge, 0, maxCharge)}%";
+                int clamped = Mathf.Clamp(charge, 0, maxCharge);
+                float ratio = maxCharge > 0 ? (float)clamped / maxCharge : 0f;
+                chargeText.text = $"{clamped}%";
+                chargeText.color = ratio <= 0.15f
+                    ? MinimalChargeCriticalColor
+                    : (ratio <= 0.35f ? MinimalChargeWarnColor : MinimalChargeNormalColor);
             }
         }
 
@@ -446,13 +630,26 @@ namespace Player.Equipment.LeafBlower
         }
 
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
-        private void PlayCaptureSuccessSoundRpc()
+        private void PlayCaptureSuccessSoundRpc(Vector3 targetWorldPos)
         {
             suppressStopSound = true;
+            beamVisuals?.TriggerCaptureSuccessBurst(targetWorldPos);
 
             if (audioSource == null || captureSuccessSound == null) return;
 
             audioSource.PlayOneShot(captureSuccessSound);
+        }
+
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+        private void PlayConnectTargetSoundRpc()
+        {
+            if (connectTargetSound == null) return;
+
+            AudioSource targetSource = lostTargetAudioSource != null ? lostTargetAudioSource : audioSource;
+            if (targetSource != null)
+            {
+                targetSource.PlayOneShot(connectTargetSound, connectTargetVolume);
+            }
         }
 
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]

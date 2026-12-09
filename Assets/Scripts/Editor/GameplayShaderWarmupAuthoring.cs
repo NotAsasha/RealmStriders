@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -39,6 +39,10 @@ namespace Game.Rendering.Editor
                 Add(generated, "Assets/Resources/CaptureImplosion.shader", PassType.Normal);
                 Add(generated, "Assets/Resources/CaptureParticles.shader", PassType.Normal);
                 Add(generated, "Assets/Resources/CaptureParticles.shader", PassType.Normal, "INSTANCING_ON");
+                Add(generated, "Assets/Resources/BeamEffect.shader", PassType.Normal);
+                Add(generated, "Assets/Resources/WaterStream.shader", PassType.Normal);
+                Add(generated, "Assets/Resources/ContainmentField.shader", PassType.Normal);
+                Add(generated, "Assets/Resources/EntityCaptureOverlay.shader", PassType.Normal);
                 Add(generated, "Assets/Base/Portals/CRTPortalScreen.shader", PassType.Normal);
                 Add(generated, "Assets/Base/Portals/PortalDistortionShader.shader", PassType.Normal);
                 Add(generated, "Assets/Base/SellPoint/CRTShutdownScreen.shader", PassType.Normal);

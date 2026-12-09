@@ -1,4 +1,5 @@
 using Base.BaseUpgrader;
+using Base.Charger;
 using Player;
 using Player.Equipment;
 using Unity.Netcode;
@@ -34,6 +35,7 @@ public class Charger : NetworkBehaviour, IPowerConsumer
 
     // Кеш для локального візуалу
     private Transform clientTargetTransform;
+    private ChargeBeamVisuals chargeBeamVisuals;
     private PowerGrid powerGrid;
     private bool isPowered = true;
 
@@ -44,6 +46,9 @@ public class Charger : NetworkBehaviour, IPowerConsumer
     private void Awake()
     {
         if (beamOrigin == null) beamOrigin = transform;
+        chargeBeamVisuals = GetComponent<ChargeBeamVisuals>();
+        if (chargeBeamVisuals == null) chargeBeamVisuals = gameObject.AddComponent<ChargeBeamVisuals>();
+        chargeBeamVisuals.SetDeviceLoopSource(chargeSound);
         if (lineRenderer != null) lineRenderer.enabled = false;
     }
 
@@ -217,6 +222,24 @@ public class Charger : NetworkBehaviour, IPowerConsumer
     private void UpdateVisuals()
     {
         bool isCharging = isPowered && clientTargetTransform != null && currentTargetNetRef.Value.NetworkObjectId != 0;
+        if (chargeBeamVisuals != null)
+        {
+            if (lineRenderer != null && lineRenderer.enabled) lineRenderer.enabled = false;
+            chargeBeamVisuals.SetChargingState(isCharging, beamOrigin, clientTargetTransform);
+            if (targetParticles != null)
+            {
+                if (isCharging)
+                {
+                    targetParticles.transform.position = clientTargetTransform.position;
+                    if (!targetParticles.isPlaying) targetParticles.Play();
+                }
+                else if (targetParticles.isPlaying)
+                {
+                    targetParticles.Stop();
+                }
+            }
+            return;
+        }
 
         // Керування LineRenderer
         if (lineRenderer != null)
@@ -265,6 +288,7 @@ public class Charger : NetworkBehaviour, IPowerConsumer
             clientTargetTransform = null;
             tickTimer = 0f;
 
+            if (chargeBeamVisuals != null) chargeBeamVisuals.ForceStopImmediate();
             if (lineRenderer != null) lineRenderer.enabled = false;
             if (targetParticles != null) targetParticles.Stop();
             if (chargeSound != null) chargeSound.Stop();

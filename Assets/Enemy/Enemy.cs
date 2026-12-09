@@ -27,6 +27,18 @@ namespace Enemy
         [SerializeField, Min(0.5f)] private float navMeshSampleDistance = 4f;
         private NavMeshPath fleePath;
 
+        [Header("Capture Resistance")]
+        [SerializeField, Range(0.1f, 0.9f)] private float struggleThreshold1 = 0.35f;
+        [SerializeField, Range(0.2f, 0.95f)] private float struggleThreshold2 = 0.7f;
+        [SerializeField, Min(0f)] private float struggleAlertRadius = 22f;
+        [SerializeField, Min(0.1f)] private float struggleBurstDuration = 0.85f;
+        [SerializeField, Range(0.8f, 2f)] private float struggleSpeedBoost = 1.25f;
+        [SerializeField, Range(0.2f, 1f)] private float tetherStrongSpeedMultiplier = 0.82f;
+        [SerializeField, Range(0.1f, 1f)] private float tetherWeakSpeedMultiplier = 0.45f;
+        private int triggeredStruggleStage;
+        private float struggleBurstUntilTime;
+        private bool wasTetherSlowed;
+
         [Header("Step Sounds")]
         public float stepSoundCooldown = 0.3f;
         public float chaseStepSoundCooldown = 0.18f;
@@ -61,6 +73,7 @@ namespace Enemy
         }
         public event Action<EnemyState> onStateChanged;
         public event Action onBite;
+        public event Action onCaptureStruggle;
         
 
         protected Animator animator;
@@ -233,6 +246,11 @@ namespace Enemy
                 }
             }
 
+            if (IsServer)
+            {
+                ApplyTetherSpeedModifierServer();
+            }
+
             //for sound
             float currentSpeed = Time.deltaTime > 0f ? (transform.position - lastPosition).magnitude / Time.deltaTime : 0f;
             lastPosition = transform.position;
@@ -243,6 +261,147 @@ namespace Enemy
                 float cooldown = Mathf.Lerp(stepSoundCooldown, chaseStepSoundCooldown, t);
                 PlayStepsSound(cooldown, t);
             }
+        }
+
+        protected override void OnCaptureProgressUpdatedServer(float previousProgress, float currentProgress, Vector3 capturerCenter)
+        {
+            if (currentProgress < struggleThreshold1 - 0.12f)
+            {
+                triggeredStruggleStage = 0;
+            }
+            else if (currentProgress < struggleThreshold2 - 0.12f && triggeredStruggleStage > 1)
+            {
+                triggeredStruggleStage = 1;
+            }
+
+            if (IsEffectActive(EffectType.Freeze) || IsEffectActive(EffectType.Asleep) || !IsBeingTethered)
+            {
+                return;
+            }
+
+            if (triggeredStruggleStage < 1 && currentProgress >= struggleThreshold1)
+            {
+                triggeredStruggleStage = 1;
+                OnCaptureStruggleServer(1, capturerCenter);
+            }
+            else if (triggeredStruggleStage < 2 && currentProgress >= struggleThreshold2)
+            {
+                triggeredStruggleStage = 2;
+                OnCaptureStruggleServer(2, capturerCenter);
+            }
+        }
+
+        protected virtual void OnCaptureStruggleServer(int stage, Vector3 capturerCenter)
+        {
+            BeginStruggleBurstServer(struggleAlertRadius);
+            TryPerformLateralJukeServer(capturerCenter, 7f, preferSharpLateral: false);
+        }
+
+        protected void BeginStruggleBurstServer(float alertRadius)
+        {
+            struggleBurstUntilTime = Time.time + struggleBurstDuration;
+            BroadcastCaptureStruggleVisualsServer();
+            CaptureStruggleClientRpc();
+
+            if (alertRadius > 0f)
+            {
+                AlertNearbyEnemiesServer(alertRadius);
+            }
+        }
+
+        protected void AlertNearbyEnemiesServer(float radius)
+        {
+            float radiusSq = radius * radius;
+            var entities = SpawnedEntities;
+            for (int i = 0; i < entities.Count; i++)
+            {
+                if (entities[i] is Enemy other && other != this && !other.isDead.Value && !other.IsBeingCaptured)
+                {
+                    if ((other.transform.position - transform.position).sqrMagnitude <= radiusSq)
+                    {
+                        other.Lure(transform.position);
+                    }
+                }
+            }
+        }
+
+        protected bool TryPerformLateralJukeServer(Vector3 sourcePosition, float jukeDistance, bool preferSharpLateral)
+        {
+            if (agent == null || !agent.isActiveAndEnabled || !agent.isOnNavMesh) return false;
+
+            fleePath ??= new NavMeshPath();
+            Vector3 toSource = sourcePosition - transform.position;
+            toSource.y = 0f;
+            if (toSource.sqrMagnitude <= 0.001f) toSource = transform.forward;
+            toSource.Normalize();
+
+            float sideSign = UnityEngine.Random.value < 0.5f ? 1f : -1f;
+            float[] angles = preferSharpLateral
+                ? new[] { 85f * sideSign, -85f * sideSign, 120f * sideSign, -120f * sideSign }
+                : new[] { 70f * sideSign, -70f * sideSign, 115f * sideSign, -115f * sideSign };
+
+            var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+            for (int i = 0; i < angles.Length; i++)
+            {
+                Vector3 dir = Quaternion.Euler(0f, angles[i], 0f) * toSource;
+                Vector3 candidate = transform.position + dir * jukeDistance;
+                if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, navMeshSampleDistance, filter)) continue;
+                if (!agent.CalculatePath(hit.position, fleePath) || fleePath.status != NavMeshPathStatus.PathComplete) continue;
+
+                if (agent.SetDestination(hit.position))
+                {
+                    enemyState = EnemyState.IsRunning;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void ApplyTetherSpeedModifierServer()
+        {
+            if (agent == null || !agent.isActiveAndEnabled || IsEffectActive(EffectType.Freeze))
+            {
+                wasTetherSlowed = false;
+                return;
+            }
+
+            if (IsBeingTethered)
+            {
+                float desiredBaseSpeed = (enemyState == EnemyState.IsChasingPlayer || enemyState == EnemyState.IsRunning)
+                    ? chaseSpeed
+                    : defaultSpeed;
+
+                if (Time.time < struggleBurstUntilTime)
+                {
+                    agent.speed = desiredBaseSpeed * struggleSpeedBoost;
+                }
+                else
+                {
+                    float weakenFactor = BaseDangerStars > 0
+                        ? Mathf.Clamp01((float)GetWeakStacks() / BaseDangerStars)
+                        : 1f;
+                    float multiBeamBonus = Mathf.Clamp01((ActiveCapturerCount - 1) * 0.25f);
+                    float t = Mathf.Clamp01(weakenFactor * 0.75f + multiBeamBonus + CaptureProgress * 0.25f);
+                    float multiplier = Mathf.Lerp(tetherStrongSpeedMultiplier, tetherWeakSpeedMultiplier, t);
+                    agent.speed = desiredBaseSpeed * multiplier;
+                }
+
+                wasTetherSlowed = true;
+            }
+            else if (wasTetherSlowed)
+            {
+                wasTetherSlowed = false;
+                agent.speed = (enemyState == EnemyState.IsChasingPlayer || enemyState == EnemyState.IsRunning)
+                    ? chaseSpeed
+                    : defaultSpeed;
+            }
+        }
+
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+        private void CaptureStruggleClientRpc()
+        {
+            onCaptureStruggle?.Invoke();
         }
 
         protected virtual void Think()

@@ -1,4 +1,5 @@
 using Enemy;
+using Player.Movement;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -11,9 +12,23 @@ namespace Player.Equipment.WaterGun
         [SerializeField] private ParticleSystem particle;
 
         private const float ShotInterval = 0.1f;
+        private const float DefaultVisualSprayRange = 14f;
+        private static readonly Vector3 NozzleLocalOffset = new Vector3(0f, 0.04f, 0.38f);
         private EntityDetector detector;
+        private WaterStreamVisuals streamVisuals;
         private float nextShotTimeLocal;
         private float nextShotTimeServer;
+
+        public override void Awake()
+        {
+            base.Awake();
+            streamVisuals = GetComponent<WaterStreamVisuals>();
+            if (streamVisuals == null)
+            {
+                streamVisuals = gameObject.AddComponent<WaterStreamVisuals>();
+            }
+            streamVisuals.SetMuzzleLocalOffset(NozzleLocalOffset);
+        }
 
         public override void OnNetworkSpawn()
         {
@@ -25,11 +40,17 @@ namespace Player.Equipment.WaterGun
 
         protected override void ExecuteItemAction(GameObject player)
         {
-            if (!IsClient || !IsSpawned || Time.time < nextShotTimeLocal) return;
+            if (!IsClient || !IsSpawned || Time.time < nextShotTimeLocal || detector == null) return;
 
             nextShotTimeLocal = Time.time + ShotInterval;
-            PlayShot();
-            FireServerRpc(detector.EyePosition, transform.forward);
+            var camera = CameraMovement.Instance;
+            Vector3 origin = camera != null ? camera.transform.position : detector.EyePosition;
+            Vector3 forward = camera != null ? camera.transform.forward : transform.forward;
+            Transform ignoredRoot = player != null ? player.transform : null;
+            GameObject predictedTarget = detector.EntityInSight(origin, forward, true, ignoredRoot);
+            Vector3 endpoint = ResolveWaterEndpoint(origin, forward, predictedTarget, out bool hitSurface);
+            PlayShot(endpoint, hitSurface);
+            FireServerRpc(origin, forward);
         }
 
         public override bool CanBeRemotelyActivated => CanAcceptRemoteActivation;
@@ -62,19 +83,63 @@ namespace Player.Equipment.WaterGun
                 entity.ApplyEffect(EffectType.Water, effectTime);
             }
 
-            PlayShotRpc(excludedFxClientId);
+            Vector3 endpoint = ResolveWaterEndpoint(origin, forward, target, out bool hitSurface);
+            PlayShotRpc(excludedFxClientId, endpoint, hitSurface);
             return true;
         }
 
-        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
-        private void PlayShotRpc(ulong sender)
+        private Vector3 ResolveWaterEndpoint(Vector3 origin, Vector3 forward, GameObject detectedTarget, out bool hitSurface)
         {
-            if (NetworkManager.LocalClientId != sender) PlayShot();
+            float sprayRange = detector != null ? Mathf.Max(8f, detector.ViewDistance) : DefaultVisualSprayRange;
+            if (detectedTarget != null && detectedTarget.TryGetComponent<Entity>(out var entity))
+            {
+                hitSurface = true;
+                return entity.GetVisualCenterWorld();
+            }
+
+            if (detector != null && Physics.Raycast(origin, forward, out RaycastHit wallHit, sprayRange, detector.WallLayer, QueryTriggerInteraction.Ignore))
+            {
+                hitSurface = true;
+                return wallHit.point;
+            }
+
+            hitSurface = false;
+            return origin + forward * Mathf.Min(sprayRange, 12f);
         }
 
-        private void PlayShot()
+        private Vector3 GetMuzzleWorldPosition()
         {
-            if (particle != null) particle.Play();
+            return transform.TransformPoint(NozzleLocalOffset);
+        }
+
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        private void PlayShotRpc(ulong sender, Vector3 endpoint, bool hitSurface)
+        {
+            if (NetworkManager.LocalClientId != sender) PlayShot(endpoint, hitSurface);
+        }
+
+        private void PlayShot(Vector3 endpoint, bool hitSurface)
+        {
+            if (streamVisuals == null)
+            {
+                streamVisuals = GetComponent<WaterStreamVisuals>() ?? gameObject.AddComponent<WaterStreamVisuals>();
+                streamVisuals.SetMuzzleLocalOffset(NozzleLocalOffset);
+            }
+            streamVisuals.PlayStream(GetMuzzleWorldPosition(), endpoint, hitSurface);
+            PlayShotAudio();
+        }
+
+        private void PlayShotAudio()
+        {
+            if (audioSource == null) TryGetComponent(out audioSource);
+            if (audioSource == null || !audioSource.isActiveAndEnabled) return;
+
+            AudioClip clip = audioSource.clip;
+            if (clip == null) return;
+
+            float pitchOffset = Random.Range(-pitchVariation, pitchVariation);
+            audioSource.pitch = Mathf.Clamp(1f + pitchOffset, 0.5f, 2f);
+            audioSource.PlayOneShot(clip);
         }
     }
 }

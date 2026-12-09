@@ -51,8 +51,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1, y: 1, z: 1}
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Size: {x: 1, y: 1.1785694, z: 1.159987}
+  m_Center: {x: 0, y: 0.08928452, z: -1.1825354}
 --- !u!1 &81375423402428798
 GameObject:
   m_ObjectHideFlags: 0
@@ -480,8 +480,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1, y: 1, z: 1}
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Size: {x: 1.5029035, y: 1.5703009, z: 1.4382925}
+  m_Center: {x: 0.25145173, y: 0.28514966, z: -0.21914577}
 --- !u!1 &2849440437082916689
 GameObject:
   m_ObjectHideFlags: 0
@@ -696,8 +696,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1, y: 1, z: 1}
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Size: {x: 3.0993946, y: 1, z: 1}
+  m_Center: {x: 1.0496974, y: 8.8710396e-16, z: 0}
 --- !u!1 &5328636342599467215
 GameObject:
   m_ObjectHideFlags: 0
@@ -780,8 +780,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1, y: 1, z: 1}
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Size: {x: 1.4781423, y: 1.5908451, z: 1.5361103}
+  m_Center: {x: -0.23907113, y: 0.29542208, z: -0.26805446}
 --- !u!1 &5687460796037835800
 GameObject:
   m_ObjectHideFlags: 0
@@ -1115,7 +1115,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 1025377114
+  GlobalObjectIdHash: 2864518046
   InScenePlacedSourceGlobalObjectIdHash: 0
   DeferredDespawnTick: 0
   Ownership: 1
@@ -1147,6 +1147,7 @@ MonoBehaviour:
   cameraMatB: {fileID: 2100000, guid: c751b8331ffdf0242a579b22503ea4cb, type: 2}
   portalParent: {fileID: 5880079331310546008}
   portalRenderers: []
+  returnPortalRoot: {fileID: 0}
   openDuration: 0.8
   closeDuration: 0.5
   audioSource: {fileID: 4667931983332077196}

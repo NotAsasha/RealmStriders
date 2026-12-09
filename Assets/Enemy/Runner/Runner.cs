@@ -26,5 +26,14 @@ namespace Enemy.Runner
         {
             Run(coords);
         }
+
+        protected override void OnCaptureStruggleServer(int stage, Vector3 capturerCenter)
+        {
+            BeginStruggleBurstServer(14f);
+            if (!TryPerformLateralJukeServer(capturerCenter, 11f, preferSharpLateral: true))
+            {
+                Run(capturerCenter);
+            }
+        }
     }
 }

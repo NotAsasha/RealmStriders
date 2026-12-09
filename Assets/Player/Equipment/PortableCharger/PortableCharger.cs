@@ -1,4 +1,5 @@
 using System;
+using Base.Charger;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UI;
@@ -43,6 +44,7 @@ namespace Player.Equipment.PortableCharger
         );
         private readonly NetworkVariable<ulong> targetId = new(NoTarget);
         private Collider[] nearbyItems = new Collider[20];
+        private ChargeBeamVisuals chargeBeamVisuals;
         private float nextTick;
 
         public int CurrentCharge => charge.Value;
@@ -52,6 +54,14 @@ namespace Player.Equipment.PortableCharger
         {
             base.Awake();
             if (chargeBars.Length > 0 && chargeBars[0] != null) NormalColor = chargeBars[0].color;
+
+            chargeBeamVisuals = GetComponent<ChargeBeamVisuals>();
+            if (chargeBeamVisuals == null)
+            {
+                chargeBeamVisuals = gameObject.AddComponent<ChargeBeamVisuals>();
+                chargeBeamVisuals.SetBeamScale(0.62f);
+            }
+            chargeBeamVisuals.SetDeviceLoopSource(chargeSound);
         }
 
         public override void OnNetworkSpawn()
@@ -167,7 +177,21 @@ namespace Player.Equipment.PortableCharger
             if (!isOn.Value || targetId.Value == NoTarget ||
                 !NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(targetId.Value, out var target))
             {
-                StopBeam();
+                if (chargeBeamVisuals != null)
+                {
+                    chargeBeamVisuals.SetChargingState(false, beamOrigin != null ? beamOrigin : transform, null);
+                }
+                else
+                {
+                    StopBeam();
+                }
+                return;
+            }
+
+            if (chargeBeamVisuals != null)
+            {
+                if (lineRenderer != null && lineRenderer.enabled) lineRenderer.enabled = false;
+                chargeBeamVisuals.SetChargingState(true, beamOrigin != null ? beamOrigin : transform, target.transform);
                 return;
             }
 
@@ -184,6 +208,7 @@ namespace Player.Equipment.PortableCharger
 
         private void StopBeam()
         {
+            if (chargeBeamVisuals != null) chargeBeamVisuals.ForceStopImmediate();
             if (lineRenderer != null && lineRenderer.enabled) lineRenderer.enabled = false;
             if (chargeSound != null && chargeSound.isPlaying) chargeSound.Stop();
         }

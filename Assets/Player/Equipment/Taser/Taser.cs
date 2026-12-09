@@ -32,6 +32,17 @@ namespace Player.Equipment.Taser
 
         private float nextLocalFireTime;
         private float nextServerFireTime;
+        private TaserArcVisuals arcVisuals;
+
+        public override void Awake()
+        {
+            base.Awake();
+            arcVisuals = GetComponent<TaserArcVisuals>();
+            if (arcVisuals == null)
+            {
+                arcVisuals = gameObject.AddComponent<TaserArcVisuals>();
+            }
+        }
 
         public override void OnNetworkSpawn()
         {
@@ -61,16 +72,30 @@ namespace Player.Equipment.Taser
 
         #region FX Playback
 
-        private void PlayShootEffects()
+        private Vector3 GetMuzzleWorldPosition()
         {
-            if (particle != null)
+            return transform.TransformPoint(new Vector3(0f, 0.02f, 0.31f));
+        }
+
+        private void PlayShootEffects(Vector3 targetWorldPos, bool hitEntity, bool isWetCombo)
+        {
+            if (arcVisuals == null)
             {
-                particle.Play();
+                arcVisuals = GetComponent<TaserArcVisuals>() ?? gameObject.AddComponent<TaserArcVisuals>();
             }
+
+            arcVisuals.PlayArc(GetMuzzleWorldPosition(), targetWorldPos, hitEntity, isWetCombo);
 
             if (sound != null)
             {
-                sound.Play();
+                if (sound.clip != null)
+                {
+                    sound.PlayOneShot(sound.clip);
+                }
+                else
+                {
+                    sound.Play();
+                }
             }
         }
 
@@ -86,8 +111,12 @@ namespace Player.Equipment.Taser
             if (camera == null) return;
 
             nextLocalFireTime = Time.time + cooldown;
-            PlayShootEffects();
-            FireServerRpc(camera.transform.position, camera.transform.forward);
+
+            Vector3 origin = camera.transform.position;
+            Vector3 forward = camera.transform.forward;
+            ComputeShotEndpoint(origin, forward, player != null ? player.transform : null, out Vector3 previewTarget, out bool previewHitEntity, out bool previewWetCombo, out _);
+            PlayShootEffects(previewTarget, previewHitEntity, previewWetCombo);
+            FireServerRpc(origin, forward);
         }
 
         public override bool CanBeRemotelyActivated => CanAcceptRemoteActivation;
@@ -95,7 +124,7 @@ namespace Player.Equipment.Taser
         public override bool TryRemoteActivateServer()
         {
             if (!IsServer || !CanAcceptRemoteActivation) return false;
-            Vector3 origin = particle != null ? particle.transform.position : transform.position;
+            Vector3 origin = GetMuzzleWorldPosition();
             Vector3 forward = transform.forward.normalized;
             return TryFireServer(origin, forward, ignoredRoot: null, excludedFxClientId: ulong.MaxValue, updateHeldPose: false);
         }
@@ -119,31 +148,57 @@ namespace Player.Equipment.Taser
             if (updateHeldPose) UpdateRemoteHeldPose();
             soundProducer?.EmitSoundServer();
 
-            if (Physics.Raycast(origin, forward, out RaycastHit hit, maxDistance, entityLayer) &&
-                (ignoredRoot == null || !hit.transform.IsChildOf(ignoredRoot)) &&
-                !Physics.Linecast(origin, hit.point, wallLayer, QueryTriggerInteraction.Ignore))
+            ComputeShotEndpoint(origin, forward, ignoredRoot, out Vector3 targetPoint, out bool hitEntity, out bool wasWetCombo, out Entity hitTarget);
+            if (hitEntity && hitTarget != null && hitTarget.IsSpawned)
             {
-                var entity = hit.collider.GetComponentInParent<Entity>();
-                if (entity != null && entity.IsSpawned)
+                hitTarget.ApplyEffect(EffectType.Freeze, freezeTime);
+                if (wasWetCombo)
                 {
-                    entity.ApplyEffect(EffectType.Freeze, freezeTime);
-                    if (entity.IsEffectActive(EffectType.Water))
-                    {
-                        entity.ApplyWeakStack(1, comboWeakDuration, slot: 3);
-                    }
+                    hitTarget.ApplyWeakStack(1, comboWeakDuration, slot: 3);
                 }
             }
 
-            BroadcastShootFxClientRpc(excludedFxClientId);
+            BroadcastShootFxClientRpc(excludedFxClientId, targetPoint, hitEntity, wasWetCombo);
             return true;
         }
 
+        private void ComputeShotEndpoint(Vector3 origin, Vector3 forward, Transform ignoredRoot,
+            out Vector3 targetPoint, out bool hitEntity, out bool isWetCombo, out Entity resolvedEntity)
+        {
+            hitEntity = false;
+            isWetCombo = false;
+            resolvedEntity = null;
+
+            if (Physics.Raycast(origin, forward, out RaycastHit entityHit, maxDistance, entityLayer) &&
+                (ignoredRoot == null || !entityHit.transform.IsChildOf(ignoredRoot)) &&
+                !Physics.Linecast(origin, entityHit.point, wallLayer, QueryTriggerInteraction.Ignore))
+            {
+                var entity = entityHit.collider.GetComponentInParent<Entity>();
+                if (entity != null && entity.IsSpawned)
+                {
+                    resolvedEntity = entity;
+                    hitEntity = true;
+                    isWetCombo = entity.IsEffectActive(EffectType.Water);
+                    targetPoint = entityHit.point;
+                    return;
+                }
+            }
+
+            if (Physics.Raycast(origin, forward, out RaycastHit wallHit, maxDistance, wallLayer, QueryTriggerInteraction.Ignore))
+            {
+                targetPoint = wallHit.point;
+                return;
+            }
+
+            targetPoint = origin + forward * maxDistance;
+        }
+
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
-        private void BroadcastShootFxClientRpc(ulong senderClientId)
+        private void BroadcastShootFxClientRpc(ulong senderClientId, Vector3 targetPoint, bool hitEntity, bool isWetCombo)
         {
             if (NetworkManager.LocalClientId == senderClientId) return;
 
-            PlayShootEffects();
+            PlayShootEffects(targetPoint, hitEntity, isWetCombo);
         }
 
         #endregion

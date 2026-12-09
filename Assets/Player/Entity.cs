@@ -13,6 +13,11 @@ namespace Player
         [SerializeField, Min(0.1f)] private float captureSequenceDuration = 0.85f;
         [SerializeField, Min(0f)] private float captureLift = 1.1f;
         [SerializeField] private CaptureTransformationController captureTransformation;
+        [SerializeField, Min(0f)] private float captureDecayGracePeriod = 1f;
+        [SerializeField, Range(0f, 1f)] private float captureDecayPerSecond = 0.2f;
+        [SerializeField, Range(0f, 0.5f)] private float assistSurgeAmount = 0.18f;
+        [SerializeField, Min(0.25f)] private float assistSurgeCooldown = 2.5f;
+        [SerializeField, Min(0f)] private float cooperativeSynergyBonusPerExtraCapturer = 0.35f;
 
         [Header("Status Visuals")]
         [SerializeField] private EntityStatusVisuals statusVisuals;
@@ -53,17 +58,54 @@ namespace Player
             NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Server);
 
+        public readonly NetworkVariable<float> captureProgressNet = new(
+            0f,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
+        public readonly NetworkVariable<int> activeCapturersNet = new(
+            0,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
+        public readonly NetworkVariable<bool> weaknessExpiringNet = new(
+            false,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
         protected Dictionary<EffectType, NetworkVariable<bool>> effects;
+
+        private struct CapturerEntry
+        {
+            public float ProgressRatePerSecond;
+            public Vector3 SourcePosition;
+            public float LastHeartbeatTime;
+        }
 
         // Tracks one active coroutine per weakness slot (tool source).
         private readonly Dictionary<int, Coroutine> weakStackCoroutines = new();
         private readonly Dictionary<int, int> weakSlotStacks = new();
+        private readonly Dictionary<int, float> weakSlotExpireTimes = new();
+        private readonly Dictionary<ulong, CapturerEntry> activeCapturers = new();
+        private readonly List<ulong> staleCapturerBuffer = new();
         private Dictionary<EffectType, Coroutine> activeCoroutines = new();
+
+        private const float CapturerHeartbeatTimeout = 0.85f;
+        private const float WeaknessExpiringThreshold = 2.0f;
+        private float serverCaptureProgress;
+        private float captureDecayTimer;
+        private float nextAssistSurgeTime;
 
         public bool IsBeingCaptured => isCapturingNet.Value;
         public bool CanBeCaptured => IsSpawned && !isDead.Value && !IsBeingCaptured &&
                                      !IsEffectActive(EffectType.Asleep) &&
                                      !IsEffectActive(EffectType.Invincible);
+        public int BaseDangerStars => Mathf.Max(1, Mathf.RoundToInt(dangerLevel));
+        public int EffectiveDangerStars => Mathf.Max(0, Mathf.RoundToInt(dangerLevel) - weakStacks.Value);
+        public float CaptureProgress => captureProgressNet.Value;
+        public int ActiveCapturerCount => activeCapturersNet.Value;
+        public bool IsBeingTethered => activeCapturersNet.Value > 0;
+        public bool IsWeaknessExpiringSoon => weaknessExpiringNet.Value;
         public event System.Action<Entity, NetworkObject> CapturedServer;
 
         private static readonly List<Entity> spawnedEntities = new();
@@ -117,6 +159,11 @@ namespace Player
             effects[EffectType.Freeze].OnValueChanged += HandleFreezeStateChange;
             effects[EffectType.Water].OnValueChanged += HandleWaterStateChange;
             weakStacks.OnValueChanged += HandleWeakStacksChanged;
+            captureProgressNet.OnValueChanged += HandleCaptureProgressChanged;
+            activeCapturersNet.OnValueChanged += HandleActiveCapturersChanged;
+            weaknessExpiringNet.OnValueChanged += HandleWeaknessExpiringChanged;
+
+            statusVisuals?.SetDangerProfile(BaseDangerStars, EffectiveDangerStars);
 
             // Apply active effects on spawn so late-joining clients and new spawns show visuals immediately
             if (effects[EffectType.Freeze].Value)
@@ -131,6 +178,11 @@ namespace Player
             {
                 HandleWeakStacksChanged(0, weakStacks.Value);
             }
+            if (captureProgressNet.Value > 0f || activeCapturersNet.Value > 0)
+            {
+                statusVisuals?.SetCaptureState(captureProgressNet.Value, activeCapturersNet.Value > 0);
+            }
+            statusVisuals?.SetWeaknessExpiring(weaknessExpiringNet.Value);
         }
 
         public override void OnNetworkDespawn()
@@ -142,6 +194,11 @@ namespace Player
             effects[EffectType.Freeze].OnValueChanged -= HandleFreezeStateChange;
             effects[EffectType.Water].OnValueChanged -= HandleWaterStateChange;
             weakStacks.OnValueChanged -= HandleWeakStacksChanged;
+            captureProgressNet.OnValueChanged -= HandleCaptureProgressChanged;
+            activeCapturersNet.OnValueChanged -= HandleActiveCapturersChanged;
+            weaknessExpiringNet.OnValueChanged -= HandleWeaknessExpiringChanged;
+            activeCapturers.Clear();
+            weakSlotExpireTimes.Clear();
         }
 
         #endregion
@@ -151,6 +208,208 @@ namespace Player
 
             spawnedEntities.Remove(this);
             base.OnDestroy();
+        }
+
+        protected virtual void LateUpdate()
+        {
+            if (!IsServer || !IsSpawned) return;
+
+            UpdateCaptureStateServer();
+            UpdateWeaknessExpiringServer();
+        }
+
+        public Vector3 GetVisualCenterWorld()
+        {
+            return statusVisuals != null
+                ? statusVisuals.GetVisualCenterWorld()
+                : transform.position + Vector3.up * 1.1f;
+        }
+
+        public float GetVisualRadius()
+        {
+            return statusVisuals != null ? statusVisuals.GetVisualRadius() : 0.9f;
+        }
+
+        public void RegisterOrUpdateCapturerServer(ulong capturerNetId, float progressRatePerSecond, Vector3 sourcePosition)
+        {
+            if (!IsServer || !CanBeCaptured) return;
+
+            activeCapturers[capturerNetId] = new CapturerEntry
+            {
+                ProgressRatePerSecond = Mathf.Max(0f, progressRatePerSecond),
+                SourcePosition = sourcePosition,
+                LastHeartbeatTime = Time.time
+            };
+
+            if (activeCapturersNet.Value != activeCapturers.Count)
+            {
+                activeCapturersNet.Value = activeCapturers.Count;
+            }
+        }
+
+        public void UnregisterCapturerServer(ulong capturerNetId)
+        {
+            if (!IsServer) return;
+
+            if (activeCapturers.Remove(capturerNetId) && IsSpawned && activeCapturersNet.Value != activeCapturers.Count)
+            {
+                activeCapturersNet.Value = activeCapturers.Count;
+            }
+        }
+
+        private void ResetCaptureProgressServer()
+        {
+            activeCapturers.Clear();
+            serverCaptureProgress = 0f;
+            captureDecayTimer = 0f;
+
+            if (IsServer && IsSpawned)
+            {
+                if (activeCapturersNet.Value != 0) activeCapturersNet.Value = 0;
+                if (captureProgressNet.Value != 0f) captureProgressNet.Value = 0f;
+            }
+        }
+
+        private void UpdateCaptureStateServer()
+        {
+            if (!CanBeCaptured)
+            {
+                if (activeCapturers.Count > 0 || serverCaptureProgress > 0f)
+                {
+                    ResetCaptureProgressServer();
+                }
+                return;
+            }
+
+            // Prune timed-out capturers in case a tool despawned or disconnected unexpectedly.
+            if (activeCapturers.Count > 0)
+            {
+                staleCapturerBuffer.Clear();
+                float now = Time.time;
+                foreach (var kvp in activeCapturers)
+                {
+                    if (now - kvp.Value.LastHeartbeatTime > CapturerHeartbeatTimeout)
+                    {
+                        staleCapturerBuffer.Add(kvp.Key);
+                    }
+                }
+                for (int i = 0; i < staleCapturerBuffer.Count; i++)
+                {
+                    activeCapturers.Remove(staleCapturerBuffer[i]);
+                }
+
+                if (activeCapturersNet.Value != activeCapturers.Count)
+                {
+                    activeCapturersNet.Value = activeCapturers.Count;
+                }
+            }
+
+            if (activeCapturers.Count > 0)
+            {
+                captureDecayTimer = 0f;
+                float combinedRate = 0f;
+                Vector3 averageSource = Vector3.zero;
+                foreach (var entry in activeCapturers.Values)
+                {
+                    combinedRate += entry.ProgressRatePerSecond;
+                    averageSource += entry.SourcePosition;
+                }
+                averageSource /= activeCapturers.Count;
+
+                float synergyMultiplier = 1f + cooperativeSynergyBonusPerExtraCapturer * Mathf.Max(0, activeCapturers.Count - 1);
+                float previousProgress = serverCaptureProgress;
+                serverCaptureProgress = Mathf.Clamp01(serverCaptureProgress + combinedRate * synergyMultiplier * Time.deltaTime);
+
+                OnCaptureProgressUpdatedServer(previousProgress, serverCaptureProgress, averageSource);
+                SyncCaptureProgressServer();
+
+                if (serverCaptureProgress >= 1f)
+                {
+                    TryCaptureServer();
+                }
+            }
+            else if (serverCaptureProgress > 0f)
+            {
+                captureDecayTimer += Time.deltaTime;
+                if (captureDecayTimer >= captureDecayGracePeriod)
+                {
+                    float previousProgress = serverCaptureProgress;
+                    serverCaptureProgress = Mathf.Max(0f, serverCaptureProgress - captureDecayPerSecond * Time.deltaTime);
+                    OnCaptureProgressUpdatedServer(previousProgress, serverCaptureProgress, transform.position);
+                    SyncCaptureProgressServer();
+                }
+            }
+        }
+
+        private void SyncCaptureProgressServer()
+        {
+            if ((serverCaptureProgress <= 0f && captureProgressNet.Value != 0f) ||
+                (serverCaptureProgress >= 1f && captureProgressNet.Value < 1f) ||
+                Mathf.Abs(captureProgressNet.Value - serverCaptureProgress) >= 0.005f)
+            {
+                captureProgressNet.Value = serverCaptureProgress;
+            }
+        }
+
+        private void TryTriggerAssistSurgeServer(float surgeMultiplier = 1f)
+        {
+            if (!IsServer || !CanBeCaptured || activeCapturers.Count == 0 || assistSurgeAmount <= 0f) return;
+            if (Time.time < nextAssistSurgeTime) return;
+
+            nextAssistSurgeTime = Time.time + assistSurgeCooldown;
+            float previousProgress = serverCaptureProgress;
+            serverCaptureProgress = Mathf.Clamp01(serverCaptureProgress + assistSurgeAmount * surgeMultiplier);
+            SyncCaptureProgressServer();
+            PlayCaptureSurgeClientRpc();
+
+            if (serverCaptureProgress >= 1f)
+            {
+                TryCaptureServer();
+            }
+            else
+            {
+                OnCaptureProgressUpdatedServer(previousProgress, serverCaptureProgress, transform.position);
+            }
+        }
+
+        private void UpdateWeaknessExpiringServer()
+        {
+            bool expiringSoon = false;
+            if (weakSlotExpireTimes.Count > 0)
+            {
+                float now = Time.time;
+                foreach (var expireTime in weakSlotExpireTimes.Values)
+                {
+                    if (expireTime - now <= WeaknessExpiringThreshold)
+                    {
+                        expiringSoon = true;
+                        break;
+                    }
+                }
+            }
+
+            if (weaknessExpiringNet.Value != expiringSoon)
+            {
+                weaknessExpiringNet.Value = expiringSoon;
+            }
+        }
+
+        protected void BroadcastCaptureStruggleVisualsServer()
+        {
+            if (!IsServer || !IsSpawned) return;
+            PlayCaptureStruggleClientRpc();
+        }
+
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+        private void PlayCaptureSurgeClientRpc()
+        {
+            statusVisuals?.TriggerSurgeFlash();
+        }
+
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+        private void PlayCaptureStruggleClientRpc()
+        {
+            statusVisuals?.TriggerStruggleFlash();
         }
 
         public bool IsDead() => isDead.Value;
@@ -190,6 +449,10 @@ namespace Player
             }
 
             isCapturingNet.Value = true;
+            activeCapturers.Clear();
+            activeCapturersNet.Value = 0;
+            captureProgressNet.Value = 1f;
+            serverCaptureProgress = 1f;
             BeginCaptureLockServer();
 
             Vector3 collapsePoint = transform.position + Vector3.up * captureLift;
@@ -250,6 +513,9 @@ namespace Player
                 {
                     PlayShockSound();
                 }
+
+                // Landing Freeze/Taser while an entity is tethered interrupts resistance and surges capture.
+                TryTriggerAssistSurgeServer(1f);
             }
 
             if (activeCoroutines.TryGetValue(type, out Coroutine existingCor))
@@ -292,6 +558,7 @@ namespace Player
                 {
                     if (existing != null) StopCoroutine(existing);
                 }
+                weakSlotExpireTimes[slot] = Time.time + duration;
                 weakStackCoroutines[slot] = StartCoroutine(WeakStackTimer(duration, slot));
                 return;
             }
@@ -301,6 +568,7 @@ namespace Player
             {
                 if (existingCor != null) StopCoroutine(existingCor);
                 weakStackCoroutines.Remove(slot);
+                weakSlotExpireTimes.Remove(slot);
                 if (weakSlotStacks.TryGetValue(slot, out int prevStacks))
                 {
                     weakStacks.Value = Mathf.Max(0, weakStacks.Value - prevStacks);
@@ -308,8 +576,12 @@ namespace Player
             }
 
             weakSlotStacks[slot] = stacks;
+            weakSlotExpireTimes[slot] = Time.time + duration;
             weakStacks.Value += stacks;
             weakStackCoroutines[slot] = StartCoroutine(WeakStackTimer(duration, slot));
+
+            // Applying a fresh weakness stack during an active tether grants a cooperative capture surge.
+            TryTriggerAssistSurgeServer(1.15f);
         }
 
         private IEnumerator WeakStackTimer(float duration, int slot)
@@ -321,6 +593,7 @@ namespace Player
                 weakStacks.Value = Mathf.Max(0, weakStacks.Value - stacksToRemove);
                 weakSlotStacks.Remove(slot);
             }
+            weakSlotExpireTimes.Remove(slot);
             weakStackCoroutines.Remove(slot);
         }
 
@@ -350,7 +623,10 @@ namespace Player
             }
             weakStackCoroutines.Clear();
             weakSlotStacks.Clear();
+            weakSlotExpireTimes.Clear();
             weakStacks.Value = 0;
+            weaknessExpiringNet.Value = false;
+            ResetCaptureProgressServer();
         }
 
         protected void OnDeathStateChange(bool oldValue, bool isDead)
@@ -409,14 +685,41 @@ namespace Player
         {
             if (!this.isDead.Value)
             {
+                statusVisuals?.SetDangerProfile(BaseDangerStars, EffectiveDangerStars);
                 statusVisuals?.SetWeakStacks(newV);
             }
             OnWeakStacksChanged(oldV, newV);
         }
 
+        private void HandleCaptureProgressChanged(float oldV, float newV)
+        {
+            if (!this.isDead.Value)
+            {
+                statusVisuals?.SetCaptureState(newV, activeCapturersNet.Value > 0);
+            }
+        }
+
+        private void HandleActiveCapturersChanged(int oldV, int newV)
+        {
+            if (!this.isDead.Value)
+            {
+                statusVisuals?.SetDangerProfile(BaseDangerStars, EffectiveDangerStars);
+                statusVisuals?.SetCaptureState(captureProgressNet.Value, newV > 0);
+            }
+        }
+
+        private void HandleWeaknessExpiringChanged(bool oldV, bool newV)
+        {
+            if (!this.isDead.Value)
+            {
+                statusVisuals?.SetWeaknessExpiring(newV);
+            }
+        }
+
         virtual protected void OnFreezeStateChange(bool oldV, bool newV) { }
         virtual protected void OnWaterStateChange(bool oldV, bool newV) { }
         virtual protected void OnWeakStacksChanged(int oldV, int newV) { }
+        protected virtual void OnCaptureProgressUpdatedServer(float previousProgress, float currentProgress, Vector3 capturerCenter) { }
         protected virtual void BeginCaptureLockServer() { }
         protected virtual void OnCaptureFinalizedServer() { }
 

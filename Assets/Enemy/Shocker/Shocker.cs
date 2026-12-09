@@ -105,6 +105,24 @@ namespace Enemy.Shocker
             base.Think();
         }
 
+        protected override void OnCaptureStruggleServer(int stage, Vector3 capturerCenter)
+        {
+            BeginStruggleBurstServer(24f);
+            // Un-wetted Shocker reacts to sustained capture by charging a defensive discharge.
+            if (!_isCharging && !_isCoolingDown && !IsEffectActive(EffectType.Water) && (stage >= 2 || EffectiveDangerStars >= 2))
+            {
+                if (agent != null && agent.isActiveAndEnabled && agent.isOnNavMesh)
+                {
+                    agent.ResetPath();
+                    agent.velocity = Vector3.zero;
+                }
+                StartCoroutine(ChargeAndDischarge());
+                return;
+            }
+
+            TryPerformLateralJukeServer(capturerCenter, 6f, preferSharpLateral: false);
+        }
+
         // The entity we are actively hunting after a discharge
         private Entity _huntTarget;
 

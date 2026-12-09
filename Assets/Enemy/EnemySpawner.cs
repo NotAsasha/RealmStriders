@@ -10,6 +10,7 @@ namespace Enemy
     {
         [SerializeField] private EnemyPool[] enemiesByDanger;
         [SerializeField, Min(2)] private int maximumThreatBudget = 20;
+        [SerializeField, Range(1, 7)] private int maximumMissionEnemies = 5;
         [SerializeField] private Enemy[] finalMissionEnemies;
         private readonly System.Random encounterRandom = new();
 
@@ -31,8 +32,9 @@ namespace Enemy
 
             int limit = Mathf.Max(2, maximumThreatBudget);
             int budget = Mathf.Min(limit, Mathf.Clamp(teamRating, 0, limit) + 2);
+            int maxEnemies = Mathf.Clamp(maximumMissionEnemies, 1, dangers.Capacity);
             foreach (int danger in EnemyEncounterBudget.Generate(budget, GetMaxDanger(teamRating),
-                dangers.Capacity, encounterRandom)) dangers.Add(danger);
+                maxEnemies, encounterRandom)) dangers.Add(danger);
             return dangers;
         }
 

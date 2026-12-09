@@ -195,5 +195,12 @@ namespace Enemy.LureMan
                 ChasePlayer(overAggresive);
             }
         }
+
+        protected override void OnCaptureStruggleServer(int stage, Vector3 capturerCenter)
+        {
+            // LureMan's distress resonance pulls distant monsters into the encounter.
+            BeginStruggleBurstServer(38f);
+            TryPerformLateralJukeServer(capturerCenter, 7.5f, preferSharpLateral: false);
+        }
     }
 }

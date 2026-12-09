@@ -117,4 +117,15 @@ public class Grabar : Enemy.Enemy
     {
         lookTimer = Random.Range(minLookInterval, maxLookInterval);
     }
+
+    protected override void OnCaptureStruggleServer(int stage, Vector3 capturerCenter)
+    {
+        BeginStruggleBurstServer(20f);
+        eyeTarget.Value = capturerCenter;
+        if (agent != null && agent.isActiveAndEnabled && agent.isOnNavMesh)
+        {
+            agent.SetDestination(capturerCenter);
+            enemyState = EnemyState.IsChasingPlayer;
+        }
+    }
 }

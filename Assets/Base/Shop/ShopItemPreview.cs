@@ -9,6 +9,7 @@ namespace Base.Shop
     public sealed class ShopItemPreview : MonoBehaviour
     {
         private const float MaxPreviewDistanceSqr = 30f * 30f;
+        private const int PreviewLayer = 31;
         private static int nextSceneId;
 
         [SerializeField] private Canvas shopCanvas;
@@ -30,6 +31,7 @@ namespace Base.Shop
             EnsureRig();
             EnsureRenderTexture();
             model = Instantiate(meshPrefab, pivot, false);
+            SetLayerRecursively(model.transform, PreviewLayer);
             pivot.localRotation = Quaternion.Euler(0f, -25f, 0f);
             output = image;
             output.texture = texture;
@@ -74,7 +76,7 @@ namespace Base.Shop
             previewCamera = cameraObject.GetComponent<Camera>();
             previewCamera.enabled = false;
             previewCamera.scene = previewScene;
-            previewCamera.cullingMask = 1 << 31;
+            previewCamera.cullingMask = 1 << PreviewLayer;
             previewCamera.clearFlags = CameraClearFlags.SolidColor;
             previewCamera.backgroundColor = new Color(.035f, .035f, .043f, 1f);
             previewCamera.orthographic = true;
@@ -129,8 +131,17 @@ namespace Base.Shop
             var light = source.GetComponent<Light>();
             light.type = LightType.Directional;
             light.intensity = intensity;
-            light.cullingMask = 1 << 31;
+            light.cullingMask = 1 << PreviewLayer;
             light.shadows = LightShadows.None;
+        }
+
+        private static void SetLayerRecursively(Transform root, int layer)
+        {
+            root.gameObject.layer = layer;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                SetLayerRecursively(root.GetChild(i), layer);
+            }
         }
 
         private void LateUpdate()

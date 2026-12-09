@@ -2353,7 +2353,7 @@ ParticleSystem:
     randomizePerFrame: 0
   ExternalForcesModule:
     serializedVersion: 2
-    enabled: 1
+    enabled: 0
     multiplierCurve:
       serializedVersion: 2
       minMaxState: 0
@@ -4961,15 +4961,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.5372549}
+  m_Color: {r: 0.05, g: 0.07, b: 0.1, a: 0.8}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 10907, guid: 0000000000000000f000000000000000, type: 0}
-  m_Type: 1
+  m_Sprite: {fileID: 0}
+  m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
   m_FillMethod: 4
@@ -4978,6 +4978,234 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!1 &3624344128467439071
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6792008371669000672}
+  - component: {fileID: 362902501009906362}
+  - component: {fileID: 5796064572712948098}
+  - component: {fileID: 5782953855589622620}
+  m_Layer: 0
+  m_Name: BeamAudio
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6792008371669000672
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3624344128467439071}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: -0.03, z: 0.37}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6634900640289316099}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!82 &362902501009906362
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3624344128467439071}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 8300000, guid: f8c137a86abc8f548803a66b2e3d8dcf, type: 3}
+  m_PlayOnAwake: 0
+  m_Volume: 0.14
+  m_Pitch: 1
+  Loop: 1
+  Mute: 0
+  Spatialize: 1
+  SpatializePostEffects: 1
+  Priority: 128
+  DopplerLevel: 0
+  MinDistance: 0.4
+  MaxDistance: 6.5
+  Pan2D: 0
+  rolloffMode: 1
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+--- !u!114 &5796064572712948098
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3624344128467439071}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59c3684b22f00604a97bb68037fcf4cd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SteamAudioUnity::SteamAudio.SteamAudioSource
+  directBinaural: 1
+  interpolation: 0
+  perspectiveCorrection: 0
+  distanceAttenuation: 1
+  distanceAttenuationInput: 0
+  distanceAttenuationValue: 1
+  airAbsorption: 0
+  airAbsorptionInput: 0
+  airAbsorptionLow: 1
+  airAbsorptionMid: 1
+  airAbsorptionHigh: 1
+  directivity: 0
+  directivityInput: 0
+  dipoleWeight: 0
+  dipolePower: 0
+  directivityValue: 1
+  occlusion: 1
+  occlusionInput: 0
+  occlusionType: 0
+  occlusionRadius: 1
+  occlusionSamples: 16
+  occlusionValue: 1
+  transmission: 1
+  transmissionType: 0
+  transmissionInput: 0
+  transmissionLow: 1
+  transmissionMid: 1
+  transmissionHigh: 1
+  maxTransmissionSurfaces: 1
+  directMixLevel: 1
+  reflections: 0
+  reflectionsType: 0
+  useDistanceCurveForReflections: 0
+  currentBakedSource: {fileID: 0}
+  reverbTimeLow: 0
+  reverbTimeMid: 0
+  reverbTimeHigh: 0
+  hybridReverbEQLow: 1
+  hybridReverbEQMid: 1
+  hybridReverbEQHigh: 1
+  hybridReverbDelay: 0
+  applyHRTFToReflections: 0
+  reflectionsMixLevel: 1
+  pathing: 0
+  pathingProbeBatch: {fileID: 0}
+  pathValidation: 1
+  findAlternatePaths: 1
+  pathingEQ:
+  - 1
+  - 1
+  - 1
+  pathingSH:
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  applyHRTFToPathing: 0
+  pathingMixLevel: 0.8
+  normalizePathingEQ: 0
+--- !u!114 &5782953855589622620
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3624344128467439071}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e71c9cd91e17ddc429e36a68381f8d4e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Audio.ItemAcoustics
+  audioSource: {fileID: 362902501009906362}
+  acousticSource: {fileID: 5796064572712948098}
 --- !u!1 &5546477346013047482
 GameObject:
   m_ObjectHideFlags: 0
@@ -5115,8 +5343,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: -90, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 103}
-  m_SizeDelta: {x: 100, y: 50}
+  m_AnchoredPosition: {x: 0, y: 102}
+  m_SizeDelta: {x: 90, y: 34}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &3224418862749622288
 CanvasRenderer:
@@ -5157,7 +5385,7 @@ MonoBehaviour:
   m_fontColor32:
     serializedVersion: 2
     rgba: 4278255103
-  m_fontColor: {r: 1, g: 0.99197686, b: 0, a: 1}
+  m_fontColor: {r: 0.84, g: 0.96, b: 1, a: 0.92}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -5174,8 +5402,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 46.27
-  m_fontSizeBase: 46.27
+  m_fontSize: 28
+  m_fontSizeBase: 28
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
@@ -5239,6 +5467,7 @@ GameObject:
   - component: {fileID: 900000000000000001}
   - component: {fileID: 6454038068830060308}
   - component: {fileID: 507572508943719839}
+  - component: {fileID: 1050954140090750304}
   m_Layer: 6
   m_Name: LeafBlower
   m_TagString: Untagged
@@ -5265,6 +5494,7 @@ Transform:
   - {fileID: 6804896359490427724}
   - {fileID: 5984253730743480096}
   - {fileID: 2939502888562035756}
+  - {fileID: 6792008371669000672}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!65 &1477678439124339388
@@ -5440,21 +5670,7 @@ MonoBehaviour:
   actionRemoteRotationOffset: {x: -15, y: -15, z: 0}
   poseBlendDuration: 0.2
   holdAnimationOffset: {fileID: 0}
-  inventoryRenderers:
-  - {fileID: 7601467432602404622}
-  - {fileID: 7534386388643599393}
-  - {fileID: 8515510481702667741}
-  - {fileID: 3006887434473547369}
-  - {fileID: 4841038858646633220}
-  - {fileID: 744458235610430280}
-  - {fileID: 1691547335158447764}
-  - {fileID: 152882355558936454}
-  inventoryLights:
-  - {fileID: 2950335558311278510}
-  inventoryCanvases:
-  - {fileID: 7270265059137258385}
-  inventoryAudioSources:
-  - {fileID: 4855995713643638015}
+  independentRenderers: []
   inventoryColliders:
   - {fileID: 1477678439124339388}
   prefabId: 3
@@ -5471,6 +5687,8 @@ MonoBehaviour:
   captureLoopSound: {fileID: 8300000, guid: accc014927a8edb42b182f2167ec0736, type: 3}
   captureStopSound: {fileID: 8300000, guid: da240ea1ca785bc44a70e8c2bccf04ea, type: 3}
   captureSuccessSound: {fileID: 8300000, guid: 7f4dc8c1301992642b1a31ac4f235213, type: 3}
+  connectTargetSound: {fileID: 8300000, guid: 46169add6c6db3c4fb6e03c0647da8eb, type: 3}
+  connectTargetVolume: 0.85
   lostTargetAudioSource: {fileID: 4855995713643638015}
   lostTargetSound: {fileID: 8300000, guid: 944dce877a067994789b1d888a025b18, type: 3}
   captureLoopVolume: 1
@@ -5730,6 +5948,24 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Game.Audio.ItemAcoustics
   audioSource: {fileID: 4855995713643638015}
   acousticSource: {fileID: 6454038068830060308}
+--- !u!114 &1050954140090750304
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6279692169614002265}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 63f7d5a46ad4ed04a859055b8fcca353, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Player.Equipment.LeafBlower.LeafBlowerBeamVisuals
+  beamAudioSource: {fileID: 362902501009906362}
+  beamHumClip: {fileID: 8300000, guid: f8c137a86abc8f548803a66b2e3d8dcf, type: 3}
+  beamHumVolume: 0.14
+  holderBeamHumMultiplier: 0.55
+  beamHumBasePitch: 0.95
+  beamHumMaxPitchBoost: 0.28
 --- !u!1 &6563803232512073303
 GameObject:
   m_ObjectHideFlags: 0
@@ -5765,7 +6001,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 0, y: 0}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 10, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &7981788567091112448
 CanvasRenderer:
@@ -5788,15 +6024,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.7075472, g: 0.29872167, b: 0, a: 1}
+  m_Color: {r: 0.16, g: 0.95, b: 1, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
-  m_Type: 1
+  m_Sprite: {fileID: 0}
+  m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
   m_FillMethod: 4
@@ -8158,7 +8394,7 @@ ParticleSystem:
     randomizePerFrame: 0
   ExternalForcesModule:
     serializedVersion: 2
-    enabled: 1
+    enabled: 0
     multiplierCurve:
       serializedVersion: 2
       minMaxState: 0
@@ -10804,8 +11040,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 90}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 6.3}
-  m_SizeDelta: {x: 200, y: 60}
+  m_AnchoredPosition: {x: 0, y: 4}
+  m_SizeDelta: {x: 184, y: 12}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &220225894283558433
 MonoBehaviour:
@@ -10941,45 +11177,9 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: f58d57f4a80011449aa5f017d29a3d11, type: 3}
---- !u!23 &152882355558936454 stripped
-MeshRenderer:
-  m_CorrespondingSourceObject: {fileID: 7202271454713460447, guid: f58d57f4a80011449aa5f017d29a3d11,
-    type: 3}
-  m_PrefabInstance: {fileID: 7056223673549740377}
-  m_PrefabAsset: {fileID: 0}
---- !u!23 &744458235610430280 stripped
-MeshRenderer:
-  m_CorrespondingSourceObject: {fileID: -1461304994638716399, guid: f58d57f4a80011449aa5f017d29a3d11,
-    type: 3}
-  m_PrefabInstance: {fileID: 7056223673549740377}
-  m_PrefabAsset: {fileID: 0}
---- !u!23 &1691547335158447764 stripped
-MeshRenderer:
-  m_CorrespondingSourceObject: {fileID: -678588488315902003, guid: f58d57f4a80011449aa5f017d29a3d11,
-    type: 3}
-  m_PrefabInstance: {fileID: 7056223673549740377}
-  m_PrefabAsset: {fileID: 0}
---- !u!23 &3006887434473547369 stripped
-MeshRenderer:
-  m_CorrespondingSourceObject: {fileID: -4010980779470094544, guid: f58d57f4a80011449aa5f017d29a3d11,
-    type: 3}
-  m_PrefabInstance: {fileID: 7056223673549740377}
-  m_PrefabAsset: {fileID: 0}
---- !u!23 &4841038858646633220 stripped
-MeshRenderer:
-  m_CorrespondingSourceObject: {fileID: 2504684441949758045, guid: f58d57f4a80011449aa5f017d29a3d11,
-    type: 3}
-  m_PrefabInstance: {fileID: 7056223673549740377}
-  m_PrefabAsset: {fileID: 0}
 --- !u!4 &7378593246422711986 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: f58d57f4a80011449aa5f017d29a3d11,
-    type: 3}
-  m_PrefabInstance: {fileID: 7056223673549740377}
-  m_PrefabAsset: {fileID: 0}
---- !u!23 &8515510481702667741 stripped
-MeshRenderer:
-  m_CorrespondingSourceObject: {fileID: -7511558181221131132, guid: f58d57f4a80011449aa5f017d29a3d11,
     type: 3}
   m_PrefabInstance: {fileID: 7056223673549740377}
   m_PrefabAsset: {fileID: 0}

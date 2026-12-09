@@ -86,6 +86,7 @@ public class EnemySounds : MonoBehaviour
                 enemy.isDead.OnValueChanged += PlayDeathSound;
             }
             enemy.onBite += PlayJumpscareSound;
+            enemy.onCaptureStruggle += PlayCaptureStruggleSound;
         }
     }
 
@@ -99,6 +100,7 @@ public class EnemySounds : MonoBehaviour
                 enemy.isDead.OnValueChanged -= PlayDeathSound;
             }
             enemy.onBite -= PlayJumpscareSound;
+            enemy.onCaptureStruggle -= PlayCaptureStruggleSound;
         }
     }
 
@@ -208,6 +210,12 @@ public class EnemySounds : MonoBehaviour
                 source.minDistance = 1.5f;
             }
         }
+    }
+
+    protected virtual void PlayCaptureStruggleSound()
+    {
+        if (!CanPlayVocals()) return;
+        PlayAngrySound();
     }
 
     protected virtual void PlaySound(EnemyState state)

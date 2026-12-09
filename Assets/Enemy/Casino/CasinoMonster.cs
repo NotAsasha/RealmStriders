@@ -211,11 +211,18 @@ namespace Enemy.Casino
         }
 
 
-        private void LateUpdate()
+        protected override void LateUpdate()
         {
+            base.LateUpdate();
             if (isDead.Value || IsBeingCaptured || IsEffectActive(EffectType.Asleep)) return;
             UpdateLegPosition();
             UpdateBodyPosition();
+        }
+
+        protected override void OnCaptureStruggleServer(int stage, Vector3 capturerCenter)
+        {
+            BeginStruggleBurstServer(26f);
+            TryPerformLateralJukeServer(capturerCenter, 6f, preferSharpLateral: false);
         }
         private float[] lerp = { 1f, 1f };
         private void UpdateLegPosition()

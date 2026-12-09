@@ -22,6 +22,7 @@ namespace Enemy
 
         private Collider[] nearbyEntities = new Collider[20];
         public Vector3 EyePosition => transform.position + eyeLocalPosition;
+        public float ViewDistance => viewDistance;
         public LayerMask WallLayer => wallLayer;
 
         public GameObject EntityInSight(bool chaseEnemies = false)
