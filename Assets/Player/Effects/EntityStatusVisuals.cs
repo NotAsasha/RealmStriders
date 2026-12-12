@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Player.Movement;
 using UnityEngine;
 
 namespace Player
@@ -10,8 +9,10 @@ namespace Player
     /// - Capture effect: renders a glowing hexagonal containment energy shader directly over the
     ///   monster's animated MeshRenderers and SkinnedMeshRenderers ONLY while actively tethered,
     ///   fading out smoothly the moment capture stops.
-    /// - Weak readout: shows ONLY active weakness stack count as cracked cyan shards above the
-    ///   target (preserving Scanner's exclusive danger-star inspection role).
+    /// - Weak destabilization (zero UI, preserves Scanner's exclusive danger-star role): renders
+    ///   organic glowing fracture cracks directly on the monster's animated model, progressive
+    ///   horizontal phase-desync glitches across 1 / 2 / 3+ stacks, rising spectral anomaly vapor
+    ///   and fracture flecks, plus flickering/narrowing cracks when weakness is about to expire.
     /// - Freeze: cold blue-white jagged surface lightning arcs + flickering point light.
     /// - Water: glossy wet surface sheen, falling droplets, and wet foot ripples.
     /// </summary>
@@ -20,7 +21,6 @@ namespace Player
     {
         private const string DefaultResourcePath = "Effects/EntityStatusVFX";
         private const string FallbackResourcePath = "EntityStatusVFX";
-        private const string ContainmentShaderResource = "ContainmentField";
         private const string CaptureOverlayShaderResource = "EntityCaptureOverlay";
         private const string BeamShaderResource = "BeamEffect";
         private const string ParticleShaderResource = "CaptureParticles";
@@ -40,20 +40,24 @@ namespace Player
         private static readonly int CoreWidthId = Shader.PropertyToID("_CoreWidth");
         private static readonly int PulseIntensityId = Shader.PropertyToID("_PulseIntensity");
         private static readonly int StabilityId = Shader.PropertyToID("_Stability");
-        private static readonly int WeakenedColorId = Shader.PropertyToID("_WeakenedColor");
-        private static readonly int TotalStarsId = Shader.PropertyToID("_TotalStars");
         private static readonly int SurgeFlashId = Shader.PropertyToID("_SurgeFlash");
         private static readonly int StruggleFlashId = Shader.PropertyToID("_StruggleFlash");
-        private static readonly int ExpiringPulseId = Shader.PropertyToID("_ExpiringPulse");
-        private static readonly int ModeId = Shader.PropertyToID("_Mode");
 
-        // EntityCaptureOverlay shader property IDs
+        // EntityCaptureOverlay shader property IDs (shared by active capture shield & weak destabilization).
         private static readonly int WarmColorId = Shader.PropertyToID("_WarmColor");
         private static readonly int ReadyColorId = Shader.PropertyToID("_ReadyColor");
         private static readonly int CaptureProgressId = Shader.PropertyToID("_CaptureProgress");
         private static readonly int ActiveWeightId = Shader.PropertyToID("_ActiveWeight");
         private static readonly int BoundsMinYId = Shader.PropertyToID("_BoundsMinY");
         private static readonly int BoundsMaxYId = Shader.PropertyToID("_BoundsMaxY");
+        private static readonly int WeakColorId = Shader.PropertyToID("_WeakColor");
+        private static readonly int WeakCoreColorId = Shader.PropertyToID("_WeakCoreColor");
+        private static readonly int WeakWeightId = Shader.PropertyToID("_WeakWeight");
+        private static readonly int WeakLevelId = Shader.PropertyToID("_WeakLevel");
+        private static readonly int WeakExpiringId = Shader.PropertyToID("_WeakExpiring");
+        private static readonly int WeakHitFlashId = Shader.PropertyToID("_WeakHitFlash");
+        private static readonly int CrackScaleId = Shader.PropertyToID("_CrackScale");
+        private static readonly int EntityInvPoseId = Shader.PropertyToID("_EntityInvPose");
 
         private static Mesh sharedQuadMesh;
 
@@ -86,7 +90,10 @@ namespace Player
         private float captureProgress;
         private bool isTethered;
         private float activeCaptureWeight;
+        private float activeWeakWeight;
+        private float smoothedWeakLevel;
         private bool weaknessExpiringSoon;
+        private float weakHitFlash;
         private float surgeFlash;
         private float struggleFlash;
 
@@ -100,18 +107,16 @@ namespace Player
         private bool[] rendererHasSmoothness;
         private float[] originalSmoothness;
         private MaterialPropertyBlock entityPropertyBlock;
-        private MaterialPropertyBlock weakShardPropertyBlock;
 
         private Transform proceduralRoot;
 
-        // Overhead cracked cyan Weak Shards (shows ONLY active weakStacks, preserves Scanner's role).
-        private Transform weakShardTransform;
-        private MeshRenderer weakShardRenderer;
-        private Material weakShardMaterial;
+        // Diegetic Weak anomaly particles (rising vapor wisps, fracture flecks, body shatter burst).
+        private ParticleSystem weakMistParticles;
+        private Material weakMistMaterial;
         private ParticleSystem weakShatterParticles;
         private ParticleSystem weakEmberParticles;
 
-        // Direct-on-model Capture Energy Overlay shader clones (active ONLY while isTethered!).
+        // Direct-on-model Overlay shader clones (active capture hex shield + weak destabilization cracks).
         private Renderer[] captureOverlayClones;
         private Material captureOverlayMaterial;
         private Light captureGlowLight;
@@ -133,7 +138,6 @@ namespace Player
 
         private Human cachedHuman;
         private bool hasCheckedHuman;
-        private Camera cachedCamera;
 
         public bool IsDead => isDead;
         public ParticleSystem WaterParticles => waterParticles;
@@ -160,21 +164,16 @@ namespace Player
             float dt = Time.deltaTime;
             if (surgeFlash > 0f) surgeFlash = Mathf.Max(0f, surgeFlash - dt * 2.4f);
             if (struggleFlash > 0f) struggleFlash = Mathf.Max(0f, struggleFlash - dt * 2.1f);
+            if (weakHitFlash > 0f) weakHitFlash = Mathf.Max(0f, weakHitFlash - dt * 2.6f);
 
             UpdateCaptureAndWeakVisuals(dt);
             UpdateElectricFreezeVisuals();
         }
 
-        private void LateUpdate()
-        {
-            if (!isInitialized || weakShardRenderer == null || !weakShardRenderer.enabled) return;
-            BillboardWeakShardsToCamera();
-        }
-
         private void OnDestroy()
         {
-            if (weakShardMaterial != null) Destroy(weakShardMaterial);
             if (captureOverlayMaterial != null) Destroy(captureOverlayMaterial);
+            if (weakMistMaterial != null) Destroy(weakMistMaterial);
             if (electricArcMaterial != null) Destroy(electricArcMaterial);
             if (energyParticleMaterial != null) Destroy(energyParticleMaterial);
             if (waterParticleMaterial != null) Destroy(waterParticleMaterial);
@@ -301,7 +300,6 @@ namespace Player
             }
 
             entityPropertyBlock = new MaterialPropertyBlock();
-            weakShardPropertyBlock = new MaterialPropertyBlock();
         }
 
         private static bool IsValidSurfaceRenderer(Renderer r, int radarLayer)
@@ -336,26 +334,7 @@ namespace Player
             proceduralRoot.localPosition = attachPoint == null ? localCenterOffset : Vector3.zero;
             proceduralRoot.localRotation = Quaternion.identity;
 
-            // 1. Overhead fractured cyan Weak Shards (visible ONLY when weakStacks > 0).
-            Shader weakShader = Resources.Load<Shader>(ContainmentShaderResource)
-                ?? Shader.Find("ProjectPortal/Containment Field");
-            if (weakShader != null)
-            {
-                weakShardMaterial = new Material(weakShader) { hideFlags = HideFlags.DontSave };
-                var shardGo = new GameObject("WeakVulnerabilityShards");
-                weakShardTransform = shardGo.transform;
-                weakShardTransform.SetParent(transform, false);
-                weakShardTransform.localPosition = new Vector3(localCenterOffset.x, localTopOffsetY + 0.36f, localCenterOffset.z);
-                var shardMf = shardGo.AddComponent<MeshFilter>();
-                shardMf.sharedMesh = GetOrCreateQuadMesh();
-                weakShardRenderer = shardGo.AddComponent<MeshRenderer>();
-                weakShardRenderer.sharedMaterial = weakShardMaterial;
-                weakShardRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                weakShardRenderer.receiveShadows = false;
-                weakShardRenderer.enabled = false;
-            }
-
-            // 2. Direct-on-model Capture Energy Overlay shader clones (active ONLY during active tether!).
+            // 1. Direct-on-model Overlay shader clones (active capture hex shield + weak destabilization cracks).
             BuildCaptureOverlayClones();
 
             var capLightGo = new GameObject("CaptureGlowLight");
@@ -437,6 +416,9 @@ namespace Player
                 name = "EntityCaptureOverlayRuntimeMat",
                 hideFlags = HideFlags.DontSave
             };
+            captureOverlayMaterial.SetMatrix(EntityInvPoseId, Matrix4x4.identity);
+            captureOverlayMaterial.SetFloat(ActiveWeightId, 0f);
+            captureOverlayMaterial.SetFloat(WeakWeightId, 0f);
 
             var clones = new List<Renderer>(entityRenderers.Length);
             for (int i = 0; i < entityRenderers.Length; i++)
@@ -509,8 +491,62 @@ namespace Player
                 }
             }
 
-            // 1. Subtle cyan-violet vulnerability embers while weakened.
-            var weakGo = new GameObject("WeakEmbers");
+            // 1a. Rising translucent spectral anomaly mist / vapor leaking from weakened body.
+            if (particleShader != null)
+            {
+                weakMistMaterial = new Material(particleShader) { hideFlags = HideFlags.DontSave };
+                if (weakMistMaterial.HasProperty(BaseColorId))
+                {
+                    weakMistMaterial.SetColor(BaseColorId, new Color(0.55f, 0.24f, 0.95f, 0.32f));
+                }
+            }
+
+            var mistGo = new GameObject("WeakAnomalyMist");
+            mistGo.transform.SetParent(proceduralRoot, false);
+            weakMistParticles = mistGo.AddComponent<ParticleSystem>();
+            weakMistParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var mMain = weakMistParticles.main;
+            mMain.playOnAwake = false;
+            mMain.loop = true;
+            mMain.simulationSpace = ParticleSystemSimulationSpace.World;
+            mMain.startLifetime = new ParticleSystem.MinMaxCurve(0.85f, 1.55f);
+            mMain.startSpeed = new ParticleSystem.MinMaxCurve(0.18f, 0.48f);
+            mMain.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.42f);
+            mMain.gravityModifier = -0.18f;
+            mMain.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.42f, 0.16f, 0.85f, 0.42f),
+                new Color(0.76f, 0.54f, 1.0f, 0.28f));
+            mMain.maxParticles = 36;
+            var mEmit = weakMistParticles.emission;
+            mEmit.rateOverTime = 0f;
+            var mShape = weakMistParticles.shape;
+            mShape.shapeType = ParticleSystemShapeType.Sphere;
+            mShape.radius = visualRadius * 0.58f;
+            var mSizeOverLife = weakMistParticles.sizeOverLifetime;
+            mSizeOverLife.enabled = true;
+            mSizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.55f),
+                new Keyframe(0.35f, 1.0f),
+                new Keyframe(1f, 1.45f)));
+            var mColorOverLife = weakMistParticles.colorOverLifetime;
+            mColorOverLife.enabled = true;
+            var mistGrad = new Gradient();
+            mistGrad.SetKeys(
+                new[] { new GradientColorKey(new Color(0.58f, 0.28f, 1f), 0f), new GradientColorKey(new Color(0.30f, 0.12f, 0.62f), 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.85f, 0.22f), new GradientAlphaKey(0f, 1f) });
+            mColorOverLife.color = mistGrad;
+            var mNoise = weakMistParticles.noise;
+            mNoise.enabled = true;
+            mNoise.strength = 0.26f;
+            mNoise.frequency = 0.85f;
+            mNoise.scrollSpeed = 0.45f;
+            var mForces = weakMistParticles.externalForces;
+            mForces.enabled = false;
+            var mRend = mistGo.GetComponent<ParticleSystemRenderer>();
+            if (weakMistMaterial != null) mRend.sharedMaterial = weakMistMaterial;
+
+            // 1b. Luminous violet-white reality flecks peeling upward off destabilization cracks.
+            var weakGo = new GameObject("WeakFractureSparks");
             weakGo.transform.SetParent(proceduralRoot, false);
             weakEmberParticles = weakGo.AddComponent<ParticleSystem>();
             weakEmberParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -518,23 +554,37 @@ namespace Player
             wMain.playOnAwake = false;
             wMain.loop = true;
             wMain.simulationSpace = ParticleSystemSimulationSpace.World;
-            wMain.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.15f);
-            wMain.startSpeed = new ParticleSystem.MinMaxCurve(0.25f, 0.65f);
-            wMain.startSize = new ParticleSystem.MinMaxCurve(0.035f, 0.075f);
-            wMain.gravityModifier = -0.35f;
+            wMain.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.95f);
+            wMain.startSpeed = new ParticleSystem.MinMaxCurve(0.35f, 0.95f);
+            wMain.startSize = new ParticleSystem.MinMaxCurve(0.028f, 0.065f);
+            wMain.gravityModifier = -0.42f;
             wMain.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.18f, 0.90f, 1f, 0.85f),
-                new Color(0.65f, 0.40f, 1f, 0.78f));
-            wMain.maxParticles = 32;
+                new Color(0.68f, 0.30f, 1.0f, 0.92f),
+                new Color(0.95f, 0.88f, 1.0f, 0.95f));
+            wMain.maxParticles = 44;
             var wEmit = weakEmberParticles.emission;
-            wEmit.rateOverTime = 8f;
+            wEmit.rateOverTime = 0f;
             var wShape = weakEmberParticles.shape;
             wShape.shapeType = ParticleSystemShapeType.Sphere;
             wShape.radius = visualRadius * 0.62f;
+            var wColorOverLife = weakEmberParticles.colorOverLifetime;
+            wColorOverLife.enabled = true;
+            var emberGrad = new Gradient();
+            emberGrad.SetKeys(
+                new[] { new GradientColorKey(new Color(0.96f, 0.90f, 1f), 0f), new GradientColorKey(new Color(0.55f, 0.22f, 1f), 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.75f, 0.55f), new GradientAlphaKey(0f, 1f) });
+            wColorOverLife.color = emberGrad;
+            var wNoise = weakEmberParticles.noise;
+            wNoise.enabled = true;
+            wNoise.strength = 0.35f;
+            wNoise.frequency = 1.6f;
             var wForces = weakEmberParticles.externalForces;
             wForces.enabled = false;
             var wRend = weakGo.GetComponent<ParticleSystemRenderer>();
             if (energyParticleMaterial != null) wRend.sharedMaterial = energyParticleMaterial;
+            wRend.renderMode = ParticleSystemRenderMode.Stretch;
+            wRend.lengthScale = 1.65f;
+            wRend.velocityScale = 0.04f;
 
             // 2. Subtle energy motes peeling off the monster strictly during active capture.
             var capGo = new GameObject("CaptureEnergyMotes");
@@ -566,31 +616,36 @@ namespace Player
             sRend.lengthScale = 1.8f;
             sRend.velocityScale = 0.045f;
 
-            // 3. One-shot burst when a new Weak stack cracks onto the monster or an Assist Surge triggers.
+            // 3. One-shot fracture burst erupting directly from the monster's body when Weak stacks apply or Assist Surge triggers.
             var shatterGo = new GameObject("WeakShatterBurst");
-            shatterGo.transform.SetParent(transform, false);
-            shatterGo.transform.localPosition = new Vector3(localCenterOffset.x, localTopOffsetY + 0.36f, localCenterOffset.z);
+            shatterGo.transform.SetParent(proceduralRoot, false);
+            shatterGo.transform.localPosition = Vector3.zero;
             weakShatterParticles = shatterGo.AddComponent<ParticleSystem>();
             weakShatterParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var bMain = weakShatterParticles.main;
             bMain.playOnAwake = false;
             bMain.loop = false;
             bMain.simulationSpace = ParticleSystemSimulationSpace.World;
-            bMain.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.45f);
-            bMain.startSpeed = new ParticleSystem.MinMaxCurve(1.6f, 4.4f);
-            bMain.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.095f);
-            bMain.gravityModifier = 0.4f;
-            bMain.startColor = new Color(0.25f, 0.96f, 1f, 1f);
-            bMain.maxParticles = 40;
+            bMain.startLifetime = new ParticleSystem.MinMaxCurve(0.24f, 0.50f);
+            bMain.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 3.8f);
+            bMain.startSize = new ParticleSystem.MinMaxCurve(0.035f, 0.085f);
+            bMain.gravityModifier = 0.25f;
+            bMain.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.75f, 0.36f, 1.0f, 1.0f),
+                new Color(0.95f, 0.92f, 1.0f, 1.0f));
+            bMain.maxParticles = 48;
             var bEmit = weakShatterParticles.emission;
             bEmit.rateOverTime = 0f;
             var bShape = weakShatterParticles.shape;
             bShape.shapeType = ParticleSystemShapeType.Sphere;
-            bShape.radius = 0.22f;
+            bShape.radius = visualRadius * 0.55f;
             var bForces = weakShatterParticles.externalForces;
             bForces.enabled = false;
             var bRend = shatterGo.GetComponent<ParticleSystemRenderer>();
             if (energyParticleMaterial != null) bRend.sharedMaterial = energyParticleMaterial;
+            bRend.renderMode = ParticleSystemRenderMode.Stretch;
+            bRend.lengthScale = 2.0f;
+            bRend.velocityScale = 0.04f;
         }
 
         private void BuildProceduralWaterSystems()
@@ -714,8 +769,8 @@ namespace Player
             var childSystems = GetComponentsInChildren<ParticleSystem>(true);
             foreach (var ps in childSystems)
             {
-                if (ps == proceduralWaterDrips || ps == wetFootRipples || ps == weakEmberParticles ||
-                    ps == captureEnergyParticles || ps == weakShatterParticles) continue;
+                if (ps == proceduralWaterDrips || ps == wetFootRipples || ps == weakMistParticles ||
+                    ps == weakEmberParticles || ps == captureEnergyParticles || ps == weakShatterParticles) continue;
 
                 string lowerName = ps.gameObject.name.ToLowerInvariant();
                 if (waterParticles == null && lowerName.Contains("water")) waterParticles = ps;
@@ -772,7 +827,14 @@ namespace Player
         {
             EnsureInitialized();
             surgeFlash = 1f;
-            if (weakShatterParticles != null) weakShatterParticles.Emit(18);
+            if (weakShatterParticles != null && !ShouldSuppressFirstPersonOverlay())
+            {
+                var emitParams = new ParticleSystem.EmitParams
+                {
+                    startColor = new Color(0.26f, 0.96f, 1.0f, 1.0f)
+                };
+                weakShatterParticles.Emit(emitParams, 20);
+            }
         }
 
         public void TriggerStruggleFlash()
@@ -811,9 +873,13 @@ namespace Player
 
             int previous = currentWeakStacks;
             currentWeakStacks = Mathf.Max(0, stacks);
-            if (currentWeakStacks > previous && weakShatterParticles != null)
+            if (currentWeakStacks > previous)
             {
-                weakShatterParticles.Emit(14);
+                weakHitFlash = 1f;
+                if (weakShatterParticles != null && !ShouldSuppressFirstPersonOverlay())
+                {
+                    weakShatterParticles.Emit(Mathf.Clamp(12 + currentWeakStacks * 4, 14, 26));
+                }
             }
             UpdateWeakVisuals();
         }
@@ -828,7 +894,10 @@ namespace Player
             captureProgress = 0f;
             isTethered = false;
             activeCaptureWeight = 0f;
+            activeWeakWeight = 0f;
+            smoothedWeakLevel = 0f;
             weaknessExpiringSoon = false;
+            weakHitFlash = 0f;
             surgeFlash = 0f;
             struggleFlash = 0f;
 
@@ -837,6 +906,7 @@ namespace Player
             StopParticleSystem(weakParticles, clear: true);
             StopParticleSystem(proceduralWaterDrips, clear: true);
             StopParticleSystem(wetFootRipples, clear: true);
+            StopParticleSystem(weakMistParticles, clear: true);
             StopParticleSystem(weakEmberParticles, clear: true);
             StopParticleSystem(captureEnergyParticles, clear: true);
             StopParticleSystem(weakShatterParticles, clear: true);
@@ -855,7 +925,6 @@ namespace Player
                 spawnedVfxInstance.SetActive(false);
             }
 
-            if (weakShardRenderer != null) weakShardRenderer.enabled = false;
             SetCaptureOverlayActive(false);
             SetElectricArcsActive(false);
             ApplySurfaceMaterialState();
@@ -908,12 +977,27 @@ namespace Player
         private void UpdateWeakVisuals()
         {
             bool active = currentWeakStacks > 0 && !isDead && !ShouldSuppressFirstPersonOverlay();
+            float stackScale = Mathf.Clamp01(currentWeakStacks / 3f);
+
+            if (weakMistParticles != null)
+            {
+                var mMain = weakMistParticles.main;
+                mMain.startSize = new ParticleSystem.MinMaxCurve(
+                    Mathf.Lerp(0.16f, 0.30f, stackScale),
+                    Mathf.Lerp(0.30f, 0.56f, stackScale));
+                var mEmit = weakMistParticles.emission;
+                mEmit.rateOverTime = active ? Mathf.Lerp(4.5f, 19.5f, stackScale) : 0f;
+                if (active) PlayParticleSystem(weakMistParticles);
+                else StopParticleSystem(weakMistParticles, clear: false);
+            }
+
             if (weakEmberParticles != null)
             {
                 var emit = weakEmberParticles.emission;
-                emit.rateOverTime = Mathf.Clamp(weakEmissionPerStack * 0.7f * currentWeakStacks, 6f, 24f);
+                float sparkScale = Mathf.Max(0.4f, weakEmissionPerStack / 10f);
+                emit.rateOverTime = active ? Mathf.Lerp(3.5f, 21f, stackScale) * sparkScale : 0f;
                 if (active) PlayParticleSystem(weakEmberParticles);
-                else StopParticleSystem(weakEmberParticles, clear: true);
+                else StopParticleSystem(weakEmberParticles, clear: false);
             }
 
             StopParticleSystem(weakParticles, clear: true);
@@ -923,44 +1007,56 @@ namespace Player
         {
             bool suppress = isDead || ShouldSuppressFirstPersonOverlay();
 
-            // 1. Weak Indicator (Scanner-friendly): shows ONLY active Weak stack count.
-            bool showWeakShards = !suppress && currentWeakStacks > 0;
-            if (weakShardRenderer != null)
+            // 1. Direct-On-Model Active Capture Weight (strictly while tethered).
+            float targetCaptureWeight = (!suppress && isTethered) ? 1f : 0f;
+            float captureFadeRate = targetCaptureWeight > activeCaptureWeight ? 8.0f : 5.5f;
+            activeCaptureWeight = dt > 0f
+                ? Mathf.MoveTowards(activeCaptureWeight, targetCaptureWeight, captureFadeRate * dt)
+                : targetCaptureWeight;
+
+            // 2. Direct-On-Model Weak Destabilization Weight & Level (1 -> 2 -> 3+ stacks, zero UI).
+            float targetWeakWeight = (!suppress && currentWeakStacks > 0) ? 1f : 0f;
+            float weakFadeRate = targetWeakWeight > activeWeakWeight ? 7.5f : 3.4f;
+            activeWeakWeight = dt > 0f
+                ? Mathf.MoveTowards(activeWeakWeight, targetWeakWeight, weakFadeRate * dt)
+                : targetWeakWeight;
+
+            float targetWeakLevel = currentWeakStacks <= 0
+                ? 0f
+                : currentWeakStacks == 1 ? 0.33f
+                : currentWeakStacks == 2 ? 0.67f
+                : 1.0f;
+            if (currentWeakStacks > 0)
             {
-                weakShardRenderer.enabled = showWeakShards;
-                if (showWeakShards)
+                smoothedWeakLevel = dt > 0f
+                    ? Mathf.MoveTowards(smoothedWeakLevel, targetWeakLevel, 4.5f * dt)
+                    : targetWeakLevel;
+            }
+            else if (activeWeakWeight <= 0.01f)
+            {
+                smoothedWeakLevel = 0f;
+            }
+
+            // Sputter weak particles subtly when weakness is about to expire so the dying-signal reads physically.
+            if (!suppress && currentWeakStacks > 0 && weaknessExpiringSoon)
+            {
+                float sputter = Mathf.Sin(Time.time * 16f) > -0.15f ? 1f : 0.25f;
+                float stackScale = Mathf.Clamp01(currentWeakStacks / 3f);
+                if (weakMistParticles != null)
                 {
-                    int visibleShards = Mathf.Clamp(currentWeakStacks, 1, 5);
-                    float bob = Mathf.Sin(Time.time * 3.2f) * 0.045f;
-                    weakShardTransform.localPosition = new Vector3(localCenterOffset.x, localTopOffsetY + 0.36f + bob, localCenterOffset.z);
-
-                    float shardWidth = visibleShards * 0.25f;
-                    float shardHeight = 0.25f;
-                    float pulseScale = 1f + surgeFlash * 0.2f + struggleFlash * 0.12f;
-                    weakShardTransform.localScale = new Vector3(shardWidth * pulseScale, shardHeight * pulseScale, 1f);
-
-                    weakShardPropertyBlock.Clear();
-                    weakShardPropertyBlock.SetColor(WeakenedColorId, new Color(0.18f, 0.92f, 1.0f, 1.0f));
-                    weakShardPropertyBlock.SetFloat(TotalStarsId, visibleShards);
-                    weakShardPropertyBlock.SetFloat(AlphaId, 0.94f);
-                    weakShardPropertyBlock.SetFloat(SurgeFlashId, surgeFlash);
-                    weakShardPropertyBlock.SetFloat(StruggleFlashId, struggleFlash);
-                    weakShardPropertyBlock.SetFloat(ExpiringPulseId, weaknessExpiringSoon ? 1f : 0f);
-                    weakShardPropertyBlock.SetFloat(ModeId, 0f);
-                    weakShardRenderer.SetPropertyBlock(weakShardPropertyBlock);
+                    var mEmit = weakMistParticles.emission;
+                    mEmit.rateOverTime = Mathf.Lerp(4.5f, 19.5f, stackScale) * sputter;
+                }
+                if (weakEmberParticles != null)
+                {
+                    var wEmit = weakEmberParticles.emission;
+                    float sparkScale = Mathf.Max(0.4f, weakEmissionPerStack / 10f);
+                    wEmit.rateOverTime = Mathf.Lerp(3.5f, 21f, stackScale) * sparkScale * sputter;
                 }
             }
 
-            // 2. Direct-On-Model Capture Energy Shader: STRICTLY active only while isTethered!
-            // Smoothly fades in while being actively beamed, and cleanly fades out the moment capture stops.
-            float targetWeight = (!suppress && isTethered) ? 1f : 0f;
-            float fadeRate = targetWeight > activeCaptureWeight ? 8.0f : 5.5f;
-            activeCaptureWeight = dt > 0f
-                ? Mathf.MoveTowards(activeCaptureWeight, targetWeight, fadeRate * dt)
-                : targetWeight;
-
-            bool showCaptureOverlay = activeCaptureWeight > 0.01f;
-            SetCaptureOverlayActive(showCaptureOverlay);
+            bool showOverlay = activeCaptureWeight > 0.01f || activeWeakWeight > 0.01f;
+            SetCaptureOverlayActive(showOverlay);
 
             if (captureEnergyParticles != null)
             {
@@ -977,12 +1073,13 @@ namespace Player
                 }
             }
 
-            if (!showCaptureOverlay) return;
+            if (!showOverlay) return;
 
             if (captureOverlayMaterial != null)
             {
                 Vector3 worldMin = transform.TransformPoint(new Vector3(localCenterOffset.x, localBottomOffsetY, localCenterOffset.z));
                 Vector3 worldMax = transform.TransformPoint(new Vector3(localCenterOffset.x, localTopOffsetY, localCenterOffset.z));
+                Matrix4x4 entityInvPose = Matrix4x4.TRS(transform.position, transform.rotation, Vector3.one).inverse;
 
                 captureOverlayMaterial.SetColor(WarmColorId, new Color(1.0f, 0.44f, 0.08f, 1f));
                 captureOverlayMaterial.SetColor(ReadyColorId, new Color(0.14f, 0.95f, 1.0f, 1f));
@@ -992,42 +1089,48 @@ namespace Player
                 captureOverlayMaterial.SetFloat(StruggleFlashId, struggleFlash);
                 captureOverlayMaterial.SetFloat(BoundsMinYId, worldMin.y);
                 captureOverlayMaterial.SetFloat(BoundsMaxYId, worldMax.y);
+
+                captureOverlayMaterial.SetColor(WeakColorId, new Color(0.64f, 0.24f, 1.0f, 1f));
+                captureOverlayMaterial.SetColor(WeakCoreColorId, new Color(0.95f, 0.90f, 1.0f, 1f));
+                captureOverlayMaterial.SetFloat(WeakWeightId, activeWeakWeight);
+                captureOverlayMaterial.SetFloat(WeakLevelId, smoothedWeakLevel);
+                captureOverlayMaterial.SetFloat(WeakExpiringId, weaknessExpiringSoon ? 1f : 0f);
+                captureOverlayMaterial.SetFloat(WeakHitFlashId, weakHitFlash);
+                captureOverlayMaterial.SetFloat(CrackScaleId, Mathf.Clamp(2.85f / Mathf.Max(0.75f, visualRadius), 1.9f, 3.4f));
+                captureOverlayMaterial.SetMatrix(EntityInvPoseId, entityInvPose);
             }
 
             if (captureGlowLight != null)
             {
-                captureGlowLight.enabled = true;
-                Color glowCol = Color.Lerp(new Color(1.0f, 0.45f, 0.10f), new Color(0.16f, 0.94f, 1.0f), captureProgress * 0.85f);
-                glowCol = Color.Lerp(glowCol, Color.white, surgeFlash);
-                glowCol = Color.Lerp(glowCol, new Color(1.0f, 0.16f, 0.08f), struggleFlash);
-                captureGlowLight.color = glowCol;
-                float pulse = 0.88f + 0.12f * Mathf.Sin(Time.time * 18f);
-                captureGlowLight.intensity = Mathf.Lerp(1.6f, 4.4f, captureProgress) * activeCaptureWeight * pulse + surgeFlash * 2.6f;
-            }
-        }
-
-        private void BillboardWeakShardsToCamera()
-        {
-            Transform camTransform = null;
-            if (CameraMovement.Instance != null)
-            {
-                camTransform = CameraMovement.Instance.transform;
-            }
-            else
-            {
-                if (cachedCamera == null || !cachedCamera.isActiveAndEnabled) cachedCamera = Camera.main;
-                if (cachedCamera != null) camTransform = cachedCamera.transform;
-            }
-
-            if (camTransform == null)
-            {
-                Camera current = Camera.current;
-                if (current != null) camTransform = current.transform;
-            }
-
-            if (camTransform != null)
-            {
-                weakShardTransform.rotation = Quaternion.LookRotation(weakShardTransform.position - camTransform.position, Vector3.up);
+                if (activeCaptureWeight > 0.01f)
+                {
+                    captureGlowLight.enabled = true;
+                    Color glowCol = Color.Lerp(new Color(1.0f, 0.45f, 0.10f), new Color(0.16f, 0.94f, 1.0f), captureProgress * 0.85f);
+                    glowCol = Color.Lerp(glowCol, Color.white, surgeFlash);
+                    glowCol = Color.Lerp(glowCol, new Color(1.0f, 0.16f, 0.08f), struggleFlash);
+                    captureGlowLight.color = glowCol;
+                    float pulse = 0.88f + 0.12f * Mathf.Sin(Time.time * 18f);
+                    captureGlowLight.intensity = Mathf.Lerp(1.6f, 4.4f, captureProgress) * activeCaptureWeight * pulse + surgeFlash * 2.6f;
+                }
+                else
+                {
+                    // Subtle eerie violet glow on strongly weakened monsters (2-3+ stacks) or briefly when a new stack cracks in.
+                    float baseWeakGlow = Mathf.Lerp(0f, 0.95f, Mathf.InverseLerp(0.35f, 1f, smoothedWeakLevel)) * activeWeakWeight;
+                    float expireMul = weaknessExpiringSoon ? (0.45f + 0.55f * Mathf.Abs(Mathf.Sin(Time.time * 14f))) : 1f;
+                    float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * (5.5f + smoothedWeakLevel * 7f));
+                    float weakGlowIntensity = baseWeakGlow * pulse * expireMul + weakHitFlash * 1.45f;
+                    bool enableWeakLight = weakGlowIntensity > 0.05f;
+                    captureGlowLight.enabled = enableWeakLight;
+                    if (enableWeakLight)
+                    {
+                        captureGlowLight.color = Color.Lerp(new Color(0.62f, 0.24f, 1.0f), new Color(0.95f, 0.90f, 1.0f), weakHitFlash * 0.65f);
+                        captureGlowLight.intensity = weakGlowIntensity;
+                    }
+                    else
+                    {
+                        captureGlowLight.intensity = 0f;
+                    }
+                }
             }
         }
 

@@ -27,6 +27,16 @@ public class GameManager : NetworkBehaviour
     public NetworkVariable<bool> campaignCompleted = new(false, writePerm: NetworkVariableWritePermission.Server);
     public readonly NetworkVariable<bool> endReturnLocked = new(false,
         NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    public readonly NetworkVariable<int> missionTotalEnemies = new(0,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    public readonly NetworkVariable<int> missionCapturedEnemies = new(0,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    public readonly NetworkVariable<int> missionDurationSeconds = new(720,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    public readonly NetworkVariable<int> missionAlivePlayers = new(0,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    public readonly NetworkVariable<int> missionTotalPlayers = new(0,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
 
     private readonly NetworkVariable<double> missionDeadline = new(0d);
@@ -79,7 +89,9 @@ public class GameManager : NetworkBehaviour
         ConfigureProbeStreaming();
         if (IsServer)
         {
+            NetworkManager.OnClientConnectedCallback += OnClientConnected;
             NetworkManager.OnClientDisconnectCallback += OnClientDisconnected;
+            RefreshSquadCountsServer();
             if (NetworkManager.SceneManager != null)
             {
                 NetworkManager.SceneManager.OnLoadEventCompleted += OnMissionTransitionCompleted;
@@ -102,7 +114,11 @@ public class GameManager : NetworkBehaviour
     {
         CleanupInputHandlers();
         ClearPortalSubscription();
-        if (NetworkManager != null) NetworkManager.OnClientDisconnectCallback -= OnClientDisconnected;
+        if (NetworkManager != null)
+        {
+            NetworkManager.OnClientConnectedCallback -= OnClientConnected;
+            NetworkManager.OnClientDisconnectCallback -= OnClientDisconnected;
+        }
         if (stopMissionRoutine != null) StopCoroutine(stopMissionRoutine);
         stopMissionRoutine = null;
         CancelAllLobbyRespawns();
@@ -160,10 +176,36 @@ public class GameManager : NetworkBehaviour
         }
     }
 
+    private void OnClientConnected(ulong clientId)
+    {
+        RefreshSquadCountsServer();
+    }
+
     private void OnClientDisconnected(ulong clientId)
     {
         CancelLobbyRespawn(clientId);
+        RefreshSquadCountsServer(clientId);
         if (hasStartedMission.Value) CheckForTeamWipeServer(clientId);
+    }
+
+    private void RefreshSquadCountsServer(ulong? departingClientId = null)
+    {
+        if (!IsSpawned || !IsServer || NetworkManager == null || NetworkManager.ShutdownInProgress) return;
+        int total = 0;
+        int alive = 0;
+        foreach (var client in NetworkManager.ConnectedClientsList)
+        {
+            if (client.ClientId == departingClientId) continue;
+            total++;
+            if (client.PlayerObject != null &&
+                client.PlayerObject.TryGetComponent<Human>(out var human) &&
+                !human.isDead.Value)
+            {
+                alive++;
+            }
+        }
+        missionTotalPlayers.Value = total;
+        missionAlivePlayers.Value = alive;
     }
 
     public void CheckForTeamWipeServer(ulong? departingClientId = null)
@@ -194,13 +236,17 @@ public class GameManager : NetworkBehaviour
 
         CancelAllLobbyRespawns();
         RevivePlayers();
+        RefreshSquadCountsServer();
 
         //Stop Lobby Connections
         if (SteamManager.Instance.CurrentLobby != null)
             SteamManager.Instance.CurrentLobby.Value.SetJoinable(false);
 
-        missionDeadline.Value = NetworkManager.ServerTime.Time +
-            Random.Range(defaultMissionTime - maxTimeSpread, defaultMissionTime + maxTimeSpread);
+        int duration = Random.Range(defaultMissionTime - maxTimeSpread, defaultMissionTime + maxTimeSpread);
+        missionDurationSeconds.Value = Mathf.Max(60, duration);
+        missionTotalEnemies.Value = dangerLevels.Length;
+        missionCapturedEnemies.Value = 0;
+        missionDeadline.Value = NetworkManager.ServerTime.Time + duration;
 
         hasStartedMission.Value = true;
     }
@@ -230,6 +276,8 @@ public class GameManager : NetworkBehaviour
 
         //stop the mission (turn off the portals)
         missionName = string.Empty;
+        missionTotalEnemies.Value = 0;
+        missionCapturedEnemies.Value = 0;
         hasStartedMission.Value = false;
         yield return new WaitForSeconds(4f);
 
@@ -286,11 +334,13 @@ public class GameManager : NetworkBehaviour
             }
             human.entityHealth.Value = human.dangerLevel;
         }
+        RefreshSquadCountsServer();
     }
 
     public void HandlePlayerDeathServer(Human human)
     {
         if (!IsSpawned || !IsServer || NetworkManager.ShutdownInProgress || human == null || !human.IsSpawned) return;
+        RefreshSquadCountsServer();
         if (!hasStartedMission.Value)
         {
             if (IsResolvingMission) return;
@@ -360,6 +410,7 @@ public class GameManager : NetworkBehaviour
         if (!IsServer || !hasStartedMission.Value || IsResolvingMission) return;
         target.CapturedServer -= OnMissionTargetCaptured;
         capturedTargetCount++;
+        missionCapturedEnemies.Value = capturedTargetCount;
         if (missionName == CampaignProgression.FinalMissionName && missionEnemiesReady &&
             capturedTargetCount == dangerLevels.Length)
             NotifyFinalCaptureClientRpc();
@@ -399,6 +450,10 @@ public class GameManager : NetworkBehaviour
         missionTargets.Clear();
         capturedTargetCount = 0;
         missionEnemiesReady = false;
+        if (IsSpawned && IsServer)
+        {
+            missionCapturedEnemies.Value = 0;
+        }
     }
 
     private bool HasLivingPlayerAtBase()
@@ -608,6 +663,7 @@ public class GameManager : NetworkBehaviour
             float distanceToSpawn = Vector3.Distance(human.transform.position, spawnPoint);
             if (distanceToSpawn > baseRadius) human.KillForMissionEnd(timeExpired);
         }
+        RefreshSquadCountsServer();
     }
     private void DestroyOutOfRangeItems()
     {

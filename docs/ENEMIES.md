@@ -85,11 +85,14 @@ the target's rounded danger level. Zero and one effective star both use
   when free-firing and latches onto locked targets, paired with a minimalist
   housing progress bar and charge readout; `Taser` fires multi-branch jagged
   arcs (amplified on wet combos); `WaterGun` sprays a unified ballistic liquid
-  stream with surface splash and mist; `EntityStatusVisuals` renders cracked
-  cyan vulnerability shards above the target showing only active `weakStacks`
-  (preserving `Scanner`'s exclusive star-count readout), a direct-on-model
-  hexagonal containment energy overlay shader strictly during active tethering,
-  cold blue surface Freeze lightning arcs, and Water drips/foot ripples.
+  stream with surface splash and mist; `EntityStatusVisuals` renders diegetic
+  direct-on-model destabilization cracks and progressive horizontal phase-desync
+  glitches (escalating across 1 / 2 / 3+ `weakStacks`, with rising spectral
+  anomaly vapor, body fracture bursts, and flickering closure when expiring —
+  zero overhead UI, preserving `Scanner`'s exclusive star-count readout), a
+  direct-on-model hexagonal containment energy overlay shader strictly during
+  active tethering, cold blue surface Freeze lightning arcs, and Water
+  drips/foot ripples.
 
 Flashbang holds 100 charge and spends 50 per use. It remains in the inventory
 when empty and can be recharged. Its indicator is green at 100%, yellow at

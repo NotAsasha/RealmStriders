@@ -38431,6 +38431,11 @@ MonoBehaviour:
   captureSequenceDuration: 0.85
   captureLift: 1.1
   captureTransformation: {fileID: 0}
+  captureDecayGracePeriod: 1
+  captureDecayPerSecond: 0.2
+  assistSurgeAmount: 0.18
+  assistSurgeCooldown: 2.5
+  cooperativeSynergyBonusPerExtraCapturer: 0.35
   statusVisuals: {fileID: 0}
   shockAudioSource: {fileID: 1223877747833623497}
   shockAudioClip: {fileID: 8300000, guid: 92a4345393945d54093a5b6bda3bfcc5, type: 3}
@@ -40097,6 +40102,11 @@ PrefabInstance:
         type: 3}
       propertyPath: m_IsActive
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6576562719800574107, guid: 5a0a0bff741648e47994afb7ad194fe3,
+        type: 3}
+      propertyPath: m_text
+      value: you are still not safe here...
       objectReference: {fileID: 0}
     - target: {fileID: 6577105067834014866, guid: 5a0a0bff741648e47994afb7ad194fe3,
         type: 3}

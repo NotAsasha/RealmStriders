@@ -78,6 +78,28 @@ namespace Base.WorldChooser
         [SerializeField] private Color noMissionColor = Color.red;
         [SerializeField] private Color selectedMissionColor = Color.green;
 
+        [Header("Active Mission UI")]
+        [SerializeField] private TMP_Text currentRealmLabel;
+        [SerializeField] private TMP_Text sectionHeaderLabel;
+        [SerializeField] private GameObject activeMissionPanel;
+        [SerializeField] private TMP_Text activeEnemiesValueText;
+        [SerializeField] private TMP_Text activeCapturedSubtext;
+        [SerializeField] private TMP_Text activeDangerValueText;
+        [SerializeField] private TMP_Text activeDangerSubtext;
+        [SerializeField] private TMP_Text activeSquadValueText;
+        [SerializeField] private TMP_Text activeSquadSubtext;
+        [SerializeField] private TMP_Text portalTimerText;
+        [SerializeField] private UnityEngine.UI.Image[] portalTimeScaleSegments;
+
+        private const int CriticalThresholdSeconds = 60;
+        private const int WarningThresholdSeconds = 120;
+        private static readonly Color StatusSafeColor = new(0.031f, 0.278f, 0.180f, 1f);
+        private static readonly Color StatusWarnColor = new(0.620f, 0.322f, 0.0f, 1f);
+        private static readonly Color StatusDangerColor = new(0.600f, 0.078f, 0.039f, 1f);
+        private static readonly Color StatusDangerPulseColor = new(0.840f, 0.141f, 0.094f, 1f);
+
+        private int displayedMissionSeconds = int.MinValue;
+
         private NetworkList<MissionData> availableMissions;
         private readonly List<WorldCard> visibleCards = new();
         private readonly NetworkVariable<int> selectedMissionIndex = new(-1,
@@ -103,6 +125,10 @@ namespace Base.WorldChooser
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.hasStartedMission.OnValueChanged += ReactToMissionState;
+                GameManager.Instance.missionTotalEnemies.OnValueChanged += OnMissionTelemetryChanged;
+                GameManager.Instance.missionCapturedEnemies.OnValueChanged += OnMissionTelemetryChanged;
+                GameManager.Instance.missionAlivePlayers.OnValueChanged += OnMissionTelemetryChanged;
+                GameManager.Instance.missionTotalPlayers.OnValueChanged += OnMissionTelemetryChanged;
                 ReactToMissionState(false, GameManager.Instance.hasStartedMission.Value);
             }
 
@@ -126,6 +152,10 @@ namespace Base.WorldChooser
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.hasStartedMission.OnValueChanged -= ReactToMissionState;
+                GameManager.Instance.missionTotalEnemies.OnValueChanged -= OnMissionTelemetryChanged;
+                GameManager.Instance.missionCapturedEnemies.OnValueChanged -= OnMissionTelemetryChanged;
+                GameManager.Instance.missionAlivePlayers.OnValueChanged -= OnMissionTelemetryChanged;
+                GameManager.Instance.missionTotalPlayers.OnValueChanged -= OnMissionTelemetryChanged;
                 GameManager.Instance.teamRating.OnValueChanged -= OnRatingChanged;
                 GameManager.Instance.campaignCompleted.OnValueChanged -= OnCompletionChanged;
             }
@@ -138,6 +168,13 @@ namespace Base.WorldChooser
 
         private void OnRatingChanged(int previous, int current) => GenerateMissions(missionNumber);
         private void OnCompletionChanged(bool previous, bool current) => GenerateMissions(missionNumber);
+        private void OnMissionTelemetryChanged(int previous, int current) => RefreshActiveMissionStats();
+
+        private void Update()
+        {
+            if (activeMissionPanel == null || !activeMissionPanel.activeSelf) return;
+            RefreshActiveMissionTimer(force: false);
+        }
 
         private void OnSelectedIndexChanged(int previous, int current)
         {
@@ -155,7 +192,18 @@ namespace Base.WorldChooser
 
         private void ReactToMissionState(bool oldState, bool isStarted)
         {
-            cardParent.gameObject.SetActive(!isStarted);
+            if (cardParent != null) cardParent.gameObject.SetActive(!isStarted);
+            if (activeMissionPanel != null) activeMissionPanel.SetActive(isStarted);
+            if (currentRealmLabel != null) currentRealmLabel.text = isStarted ? "Active realm" : "Selected realm";
+            if (sectionHeaderLabel != null) sectionHeaderLabel.text = isStarted ? "Info:" : "Available realms";
+
+            displayedMissionSeconds = int.MinValue;
+
+            if (isStarted)
+            {
+                RefreshActiveMissionStats();
+                RefreshActiveMissionTimer(force: true);
+            }
 
             if (IsServer && oldState && !isStarted)
             {
@@ -167,6 +215,157 @@ namespace Base.WorldChooser
             {
                 RebuildCardsUI();
             }
+        }
+
+        private void RefreshActiveMissionStats()
+        {
+            GameManager gm = GameManager.Instance;
+            int totalEnemies = gm != null ? gm.missionTotalEnemies.Value : 0;
+            int captured = gm != null ? gm.missionCapturedEnemies.Value : 0;
+            float avgDanger = 0f;
+
+            int idx = selectedMissionIndex.Value;
+            if (availableMissions != null && idx >= 0 && idx < availableMissions.Count)
+            {
+                MissionData selected = availableMissions[idx];
+                if (totalEnemies <= 0) totalEnemies = selected.EnemiesCount;
+                avgDanger = selected.AverageDanger;
+            }
+
+            captured = Mathf.Clamp(captured, 0, Mathf.Max(0, totalEnemies));
+
+            if (activeEnemiesValueText != null)
+            {
+                activeEnemiesValueText.SetText("{0}", totalEnemies);
+            }
+
+            if (activeCapturedSubtext != null)
+            {
+                activeCapturedSubtext.SetText("CAPTURED: {0} / {1}", captured, totalEnemies);
+            }
+
+            if (activeDangerValueText != null)
+            {
+                activeDangerValueText.SetText("{0:1}", avgDanger);
+            }
+
+            if (activeDangerSubtext != null)
+            {
+                activeDangerSubtext.text = avgDanger switch
+                {
+                    < 1.5f => "DANGER: LOW",
+                    < 2.5f => "DANGER: AVARAGE",
+                    < 3.5f => "DANGER: HIGH",
+                    _ => "DANGER: EXTREME"
+                };
+            }
+
+            int totalPlayers = gm != null ? Mathf.Max(0, gm.missionTotalPlayers.Value) : 0;
+            int alivePlayers = gm != null ? Mathf.Clamp(gm.missionAlivePlayers.Value, 0, totalPlayers) : 0;
+
+            if (activeSquadValueText != null)
+            {
+                activeSquadValueText.SetText("{0} / {1}", alivePlayers, totalPlayers);
+                if (totalPlayers > 0 && alivePlayers == totalPlayers)
+                {
+                    activeSquadValueText.color = StatusSafeColor;
+                }
+                else if (alivePlayers == 0 || (totalPlayers > 1 && alivePlayers == 1))
+                {
+                    activeSquadValueText.color = StatusDangerColor;
+                }
+                else
+                {
+                    activeSquadValueText.color = StatusWarnColor;
+                }
+            }
+
+            if (activeSquadSubtext != null)
+            {
+                if (totalPlayers == 0 || alivePlayers == totalPlayers)
+                {
+                    activeSquadSubtext.text = "ALL ALIVE, as far";
+                }
+                else if (alivePlayers == 0)
+                {
+                    activeSquadSubtext.text = "TEAM DIED, sad";
+                }
+                else
+                {
+                    activeSquadSubtext.SetText("{0} DEAD", totalPlayers - alivePlayers);
+                }
+            }
+        }
+
+        private void RefreshActiveMissionTimer(bool force)
+        {
+            GameManager gm = GameManager.Instance;
+            bool missionActive = gm != null && gm.IsSpawned && gm.hasStartedMission.Value;
+            int remaining = missionActive ? Mathf.Max(0, gm.MissionSecondsRemaining) : 0;
+            int duration = gm != null ? Mathf.Max(60, gm.missionDurationSeconds.Value) : 720;
+            if (remaining > duration) duration = remaining;
+
+            float instability = 0f;
+            if (missionActive && duration > 0)
+            {
+                float fracRemaining = Mathf.Clamp01((float)remaining / duration);
+                instability = 1f - fracRemaining;
+                if (remaining <= CriticalThresholdSeconds)
+                {
+                    float critBoost = Mathf.Lerp(0.84f, 1.0f, 1f - Mathf.Clamp01((float)remaining / CriticalThresholdSeconds));
+                    instability = Mathf.Max(instability, critBoost);
+                }
+            }
+
+            bool isCritical = missionActive && remaining <= CriticalThresholdSeconds;
+            bool isWarning = missionActive && !isCritical && remaining <= WarningThresholdSeconds;
+            float critPulse = 0.72f + 0.28f * Mathf.Sin(Time.time * 12f);
+
+            if (portalTimeScaleSegments != null && portalTimeScaleSegments.Length > 0)
+            {
+                int count = portalTimeScaleSegments.Length;
+                for (int i = 0; i < count; i++)
+                {
+                    UnityEngine.UI.Image seg = portalTimeScaleSegments[i];
+                    if (seg == null) continue;
+
+                    float segT = count > 1 ? (float)i / (count - 1) : 0f;
+                    Color baseCol = Player.Equipment.Dosimeter.Dosimeter.EvaluateScaleColor(segT);
+                    bool reached = missionActive && segT <= instability + 0.03f;
+                    float brightness = reached ? 1.0f : 0.24f;
+                    if (reached && segT >= 0.78f && instability >= 0.80f)
+                    {
+                        brightness *= critPulse;
+                    }
+                    seg.color = new Color(baseCol.r * brightness, baseCol.g * brightness, baseCol.b * brightness, 1f);
+                }
+            }
+
+            if (portalTimerText != null)
+            {
+                if (force || remaining != displayedMissionSeconds)
+                {
+                    int mins = remaining / 60;
+                    int secs = remaining % 60;
+                    portalTimerText.SetText("{0:00}:{1:00}", mins, secs);
+                }
+
+                if (isCritical)
+                {
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 11f);
+                    portalTimerText.color = Color.Lerp(StatusDangerColor, StatusDangerPulseColor, pulse);
+                }
+                else if (isWarning)
+                {
+                    portalTimerText.color = StatusWarnColor;
+                }
+                else
+                {
+                    portalTimerText.color = StatusSafeColor;
+                }
+            }
+
+            displayedMissionSeconds = remaining;
         }
 
         private void UpdateSelectedMissionUI(FixedString64Bytes missionName)
