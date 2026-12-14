@@ -358,6 +358,13 @@ namespace Enemy
             return false;
         }
 
+        protected virtual float GetTetherBaseSpeedServer()
+        {
+            return (enemyState == EnemyState.IsChasingPlayer || enemyState == EnemyState.IsRunning)
+                ? chaseSpeed
+                : defaultSpeed;
+        }
+
         private void ApplyTetherSpeedModifierServer()
         {
             if (agent == null || !agent.isActiveAndEnabled || IsEffectActive(EffectType.Freeze))
@@ -368,9 +375,7 @@ namespace Enemy
 
             if (IsBeingTethered)
             {
-                float desiredBaseSpeed = (enemyState == EnemyState.IsChasingPlayer || enemyState == EnemyState.IsRunning)
-                    ? chaseSpeed
-                    : defaultSpeed;
+                float desiredBaseSpeed = GetTetherBaseSpeedServer();
 
                 if (Time.time < struggleBurstUntilTime)
                 {
@@ -425,7 +430,7 @@ namespace Enemy
             Run(threat != null ? threat.transform.position : transform.position + transform.forward);
         }
 
-        public void Run(Vector3 sourcePosition)
+        public virtual void Run(Vector3 sourcePosition)
         {
             if (!IsServer || isDead.Value || IsBeingCaptured || IsEffectActive(EffectType.Asleep) ||
                 agent == null || !agent.isActiveAndEnabled || !agent.isOnNavMesh) return;

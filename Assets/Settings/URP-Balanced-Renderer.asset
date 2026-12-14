@@ -58,7 +58,8 @@ MonoBehaviour:
   - {fileID: 83693475309254753}
   - {fileID: 4729336084084137006}
   - {fileID: 3493968342471226224}
-  m_RendererFeatureMap: adc0de57c6d2eee57d964e15738dd2046178d3b9c55629012e9c45831cfaa14170337515b2117d30
+  - {fileID: 3065923964843399265}
+  m_RendererFeatureMap: adc0de57c6d2eee57d964e15738dd2046178d3b9c55629012e9c45831cfaa14170337515b2117d306118d9209a598c2a
   m_UseNativeRenderPass: 0
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
@@ -145,6 +146,23 @@ MonoBehaviour:
       restoreCamera: 1
       offset: {x: 0, y: 0, z: 0, w: 0}
       cameraFieldOfView: 60
+--- !u!114 &3065923964843399265
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ffb12a85cf80a94bb4223a1e90d5f92, type: 3}
+  m_Name: ItemOutlineFeature
+  m_EditorClassIdentifier: Assembly-CSharp::ItemOutlineFeature
+  m_Active: 1
+  maskMaterial: {fileID: 2100000, guid: 6e4f3ea50badeec46a2fcdef648062d5, type: 2}
+  compositeMaterial: {fileID: 2100000, guid: 4709a2478600ad948b58f4b19c665b28, type: 2}
+  renderingLayerIndex: 8
+  renderPassEvent: 550
 --- !u!114 &3493968342471226224
 MonoBehaviour:
   m_ObjectHideFlags: 0

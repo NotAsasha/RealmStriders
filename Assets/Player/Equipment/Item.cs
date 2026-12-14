@@ -57,6 +57,7 @@ namespace Player.Equipment
         [SerializeField] private Transform holdAnimationOffset;
 
         public virtual bool IsHoldActionActive => false;
+        public virtual float FootstepNoiseMultiplier => 1f;
         public float PoseBlendDuration => poseBlendDuration;
 
         public float GetMinimumGripCameraDepth(Quaternion gripRotation, Vector3 cameraForward, float clearance)
@@ -104,6 +105,7 @@ namespace Player.Equipment
         [SerializeField] private Renderer[] independentRenderers = System.Array.Empty<Renderer>();
         [SerializeField] private Collider[] inventoryColliders = System.Array.Empty<Collider>();
         private Renderer[] inventoryRenderers;
+        private Renderer[] outlineRenderers;
         private Light[] inventoryLights;
         private Canvas[] inventoryCanvases;
         private AudioSource[] inventoryAudioSources;
@@ -113,10 +115,16 @@ namespace Player.Equipment
         private bool[] colliderStates;
         private bool inventoryVisible = true;
 
+        internal Renderer[] OutlineRenderers => outlineRenderers;
+        internal bool IsInventoryVisible => inventoryVisible;
+        internal bool IsOutlineActive { get; set; }
+        internal int OutlineRegistryIndex { get; set; } = -1;
+
         public void SetInventoryVisible(bool visible)
         {
             if (inventoryVisible == visible) return;
             inventoryVisible = visible;
+            if (!visible) ItemOutlineRegistry.ClearItem(this);
             for (int i = 0; i < inventoryRenderers.Length; i++)
                 if (inventoryRenderers[i] != null) inventoryRenderers[i].forceRenderingOff = !visible;
             for (int i = 0; i < inventoryLights.Length; i++)
@@ -290,13 +298,28 @@ namespace Player.Equipment
         {
             this.NetworkObject.Register();
             CheckLateJoinParent();
+            ItemOutlineRegistry.Register(this);
         }
 
         public override void OnNetworkDespawn()
         {
+            ItemOutlineRegistry.Unregister(this);
             if (holderInventory != null && holderInventory.IsSpawned)
                 holderInventory.ForgetItemServer(this);
             this.NetworkObject.UnRegister();
+        }
+
+        protected virtual void OnEnable()
+        {
+            if (IsSpawned)
+            {
+                ItemOutlineRegistry.Register(this);
+            }
+        }
+
+        protected virtual void OnDisable()
+        {
+            ItemOutlineRegistry.Unregister(this);
         }
 
         public override void OnNetworkObjectParentChanged(NetworkObject parentNetworkObject)
@@ -326,6 +349,7 @@ namespace Player.Equipment
             holderInventory = inventory;
             isCurrentlyHeld = true;
             SetPhysicsState(false);
+            ItemOutlineRegistry.ClearItem(this);
             droppedItemHighlight?.Stop();
 
             if (itemNetworkTransform != null)
@@ -381,6 +405,8 @@ namespace Player.Equipment
             if (independentRenderers.Length > 0)
                 inventoryRenderers = System.Array.FindAll(inventoryRenderers,
                     renderer => System.Array.IndexOf(independentRenderers, renderer) < 0);
+            outlineRenderers = System.Array.FindAll(inventoryRenderers,
+                renderer => renderer is MeshRenderer || renderer is SkinnedMeshRenderer);
             inventoryLights = GetComponentsInChildren<Light>(true);
             inventoryCanvases = GetComponentsInChildren<Canvas>(true);
             inventoryAudioSources = GetComponentsInChildren<AudioSource>(true);

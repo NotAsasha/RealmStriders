@@ -223,7 +223,13 @@ namespace Player.Equipment
 
         #region Helpers & Save
 
-        public bool CanTransmit() => isCurrentlyHeld && IsEquipped && isOn.Value;
+        public bool CanTransmit()
+        {
+            if (!isCurrentlyHeld || !IsEquipped || !isOn.Value) return false;
+            if (NetworkManager != null && IsHeldByClient(NetworkManager.LocalClientId) && VoiceChat.IsLocalPlayerJammed)
+                return false;
+            return true;
+        }
 
         public static bool IsLocalPlayerHoldingActiveRadio()
         {

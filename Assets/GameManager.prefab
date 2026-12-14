@@ -101,7 +101,6 @@ MonoBehaviour:
       MinSecondsBetweenUpdates: 0
       MaxSecondsBetweenUpdates: 0
     m_InternalValue: 0
-  missionDuration: 0
   missionScene: {}
   missionName: 
   dangerLevels:
@@ -130,8 +129,10 @@ MonoBehaviour:
   enemiesByDanger:
   - enemies:
     - {fileID: 5629089953353955407, guid: 097b035102c7046429bb2ebe8efa9eaa, type: 3}
-  - enemies:
     - {fileID: 5629089953353955407, guid: 88062001baa260540bde711249e9ce11, type: 3}
+  - enemies:
+    - {fileID: 3663445192140105308, guid: 932a1adfafccf4940bcefabff296b9d1, type: 3}
+    - {fileID: 7987846551121879606, guid: b4aa65066b075e74a824a5f6d5a8145a, type: 3}
   - enemies:
     - {fileID: 5629089953353955407, guid: 85144f08f69669e42a836c5542f1bd7a, type: 3}
     - {fileID: 5629089953353955407, guid: 9cfc879f830574c4daa2181d094bf162, type: 3}
@@ -139,7 +140,53 @@ MonoBehaviour:
     - {fileID: 5882143472327072591, guid: e6c0a4f410f490144ac8512b4d836c4a, type: 3}
   - enemies:
     - {fileID: 8182809179516268396, guid: eaed7f625dff62a439ba4a1380ed7ee2, type: 3}
+  mapEnemyPools:
+  - mapName: Field
+    enemiesByDanger:
+    - enemies:
+      - {fileID: 5629089953353955407, guid: 097b035102c7046429bb2ebe8efa9eaa, type: 3}
+      - {fileID: 5629089953353955407, guid: 88062001baa260540bde711249e9ce11, type: 3}
+    - enemies:
+      - {fileID: 3663445192140105308, guid: 932a1adfafccf4940bcefabff296b9d1, type: 3}
+      - {fileID: 7987846551121879606, guid: b4aa65066b075e74a824a5f6d5a8145a, type: 3}
+    - enemies:
+      - {fileID: 5629089953353955407, guid: 85144f08f69669e42a836c5542f1bd7a, type: 3}
+      - {fileID: 5629089953353955407, guid: 9cfc879f830574c4daa2181d094bf162, type: 3}
+    - enemies:
+      - {fileID: 5882143472327072591, guid: e6c0a4f410f490144ac8512b4d836c4a, type: 3}
+    - enemies:
+      - {fileID: 8182809179516268396, guid: eaed7f625dff62a439ba4a1380ed7ee2, type: 3}
+  - mapName: Library
+    enemiesByDanger:
+    - enemies:
+      - {fileID: 5629089953353955407, guid: 097b035102c7046429bb2ebe8efa9eaa, type: 3}
+      - {fileID: 5629089953353955407, guid: 88062001baa260540bde711249e9ce11, type: 3}
+    - enemies:
+      - {fileID: 3663445192140105308, guid: 932a1adfafccf4940bcefabff296b9d1, type: 3}
+      - {fileID: 7987846551121879606, guid: b4aa65066b075e74a824a5f6d5a8145a, type: 3}
+    - enemies:
+      - {fileID: 5629089953353955407, guid: 85144f08f69669e42a836c5542f1bd7a, type: 3}
+      - {fileID: 5629089953353955407, guid: 9cfc879f830574c4daa2181d094bf162, type: 3}
+    - enemies:
+      - {fileID: 5882143472327072591, guid: e6c0a4f410f490144ac8512b4d836c4a, type: 3}
+    - enemies:
+      - {fileID: 8182809179516268396, guid: eaed7f625dff62a439ba4a1380ed7ee2, type: 3}
+  - mapName: Casino
+    enemiesByDanger:
+    - enemies:
+      - {fileID: 5629089953353955407, guid: 097b035102c7046429bb2ebe8efa9eaa, type: 3}
+      - {fileID: 5629089953353955407, guid: 88062001baa260540bde711249e9ce11, type: 3}
+    - enemies:
+      - {fileID: 3663445192140105308, guid: 932a1adfafccf4940bcefabff296b9d1, type: 3}
+    - enemies:
+      - {fileID: 5629089953353955407, guid: 85144f08f69669e42a836c5542f1bd7a, type: 3}
+      - {fileID: 5629089953353955407, guid: 9cfc879f830574c4daa2181d094bf162, type: 3}
+    - enemies:
+      - {fileID: 5882143472327072591, guid: e6c0a4f410f490144ac8512b4d836c4a, type: 3}
+    - enemies:
+      - {fileID: 8182809179516268396, guid: eaed7f625dff62a439ba4a1380ed7ee2, type: 3}
   maximumThreatBudget: 20
+  maximumMissionEnemies: 5
   finalMissionEnemies:
   - {fileID: 7490328760025007987, guid: 097b035102c7046429bb2ebe8efa9eaa, type: 3}
   - {fileID: 6036963752928671945, guid: 88062001baa260540bde711249e9ce11, type: 3}
@@ -147,6 +194,7 @@ MonoBehaviour:
   - {fileID: 858551871322918889, guid: 9cfc879f830574c4daa2181d094bf162, type: 3}
   - {fileID: 7170836212076919080, guid: e6c0a4f410f490144ac8512b4d836c4a, type: 3}
   - {fileID: 4065368204729273986, guid: eaed7f625dff62a439ba4a1380ed7ee2, type: 3}
+  - {fileID: 9152198074263507160, guid: b4aa65066b075e74a824a5f6d5a8145a, type: 3}
   worldCenter: {x: 0, y: 0, z: 0}
   portalArea: 20
   spawnRadius: 100

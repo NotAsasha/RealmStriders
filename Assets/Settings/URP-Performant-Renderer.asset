@@ -1,5 +1,22 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-6505833092952691240
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ffb12a85cf80a94bb4223a1e90d5f92, type: 3}
+  m_Name: ItemOutlineFeature
+  m_EditorClassIdentifier: Assembly-CSharp::ItemOutlineFeature
+  m_Active: 1
+  maskMaterial: {fileID: 2100000, guid: 6e4f3ea50badeec46a2fcdef648062d5, type: 2}
+  compositeMaterial: {fileID: 2100000, guid: 4709a2478600ad948b58f4b19c665b28, type: 2}
+  renderingLayerIndex: 8
+  renderPassEvent: 550
 --- !u!114 &-1156847720969275093
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -49,7 +66,8 @@ MonoBehaviour:
   m_RendererFeatures:
   - {fileID: 710727903222359905}
   - {fileID: -1156847720969275093}
-  m_RendererFeatureMap: 61e7862b4303dd092bf96784200df2ef
+  - {fileID: -6505833092952691240}
+  m_RendererFeatureMap: 61e7862b4303dd092bf96784200df2efd8ed927645a3b6a5
   m_UseNativeRenderPass: 0
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}

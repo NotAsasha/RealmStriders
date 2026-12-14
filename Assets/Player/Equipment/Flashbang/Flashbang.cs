@@ -151,7 +151,11 @@ namespace Player.Equipment.Flashbang
             fieldAnimation = null;
         }
 
-        private void OnDisable() => ClearField();
+        protected override void OnDisable()
+        {
+            ClearField();
+            base.OnDisable();
+        }
 
         private void ClearField()
         {

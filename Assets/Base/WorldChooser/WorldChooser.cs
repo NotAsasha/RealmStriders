@@ -82,6 +82,7 @@ namespace Base.WorldChooser
         [SerializeField] private TMP_Text currentRealmLabel;
         [SerializeField] private TMP_Text sectionHeaderLabel;
         [SerializeField] private GameObject activeMissionPanel;
+        [SerializeField] private GameObject resolvingPanel;
         [SerializeField] private TMP_Text activeEnemiesValueText;
         [SerializeField] private TMP_Text activeCapturedSubtext;
         [SerializeField] private TMP_Text activeDangerValueText;
@@ -110,6 +111,12 @@ namespace Base.WorldChooser
             NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Server);
 
+        public bool CanSelectMission =>
+            GameManager.Instance != null &&
+            GameManager.Instance.IsSpawned &&
+            !GameManager.Instance.hasStartedMission.Value &&
+            !GameManager.Instance.IsResolvingMission;
+
         private void Awake()
         {
             availableMissions = new NetworkList<MissionData>();
@@ -125,22 +132,21 @@ namespace Base.WorldChooser
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.hasStartedMission.OnValueChanged += ReactToMissionState;
+                GameManager.Instance.isResolvingMission.OnValueChanged += OnMissionResolvingChanged;
                 GameManager.Instance.missionTotalEnemies.OnValueChanged += OnMissionTelemetryChanged;
                 GameManager.Instance.missionCapturedEnemies.OnValueChanged += OnMissionTelemetryChanged;
                 GameManager.Instance.missionAlivePlayers.OnValueChanged += OnMissionTelemetryChanged;
                 GameManager.Instance.missionTotalPlayers.OnValueChanged += OnMissionTelemetryChanged;
-                ReactToMissionState(false, GameManager.Instance.hasStartedMission.Value);
             }
 
-            if (IsServer)
+            if (IsServer && GameManager.Instance != null)
             {
                 GameManager.Instance.teamRating.OnValueChanged += OnRatingChanged;
                 GameManager.Instance.campaignCompleted.OnValueChanged += OnCompletionChanged;
                 GenerateMissions(missionNumber);
             }
 
-            UpdateSelectedMissionUI(selectedMissionName.Value);
-            RebuildCardsUI();
+            RefreshMissionModeUI();
         }
 
         public override void OnNetworkDespawn()
@@ -152,6 +158,7 @@ namespace Base.WorldChooser
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.hasStartedMission.OnValueChanged -= ReactToMissionState;
+                GameManager.Instance.isResolvingMission.OnValueChanged -= OnMissionResolvingChanged;
                 GameManager.Instance.missionTotalEnemies.OnValueChanged -= OnMissionTelemetryChanged;
                 GameManager.Instance.missionCapturedEnemies.OnValueChanged -= OnMissionTelemetryChanged;
                 GameManager.Instance.missionAlivePlayers.OnValueChanged -= OnMissionTelemetryChanged;
@@ -163,7 +170,11 @@ namespace Base.WorldChooser
 
         private void OnMissionsListChanged(NetworkListEvent<MissionData> changeEvent)
         {
-            RebuildCardsUI();
+            GameManager gm = GameManager.Instance;
+            if (gm == null || (!gm.hasStartedMission.Value && !gm.IsResolvingMission))
+            {
+                RebuildCardsUI();
+            }
         }
 
         private void OnRatingChanged(int previous, int current) => GenerateMissions(missionNumber);
@@ -192,10 +203,61 @@ namespace Base.WorldChooser
 
         private void ReactToMissionState(bool oldState, bool isStarted)
         {
-            if (cardParent != null) cardParent.gameObject.SetActive(!isStarted);
+            if (IsServer && oldState && !isStarted)
+            {
+                selectedMissionIndex.Value = -1;
+                selectedMissionName.Value = default;
+                GameManager.Instance?.ClearSelectedMissionServer();
+                availableMissions.Clear();
+
+                if (GameManager.Instance != null && !GameManager.Instance.IsResolvingMission)
+                {
+                    GenerateMissions(missionNumber);
+                }
+            }
+
+            RefreshMissionModeUI();
+        }
+
+        private void OnMissionResolvingChanged(bool oldState, bool isResolving)
+        {
+            if (IsServer && oldState && !isResolving && GameManager.Instance != null &&
+                !GameManager.Instance.hasStartedMission.Value)
+            {
+                GenerateMissions(missionNumber);
+            }
+
+            RefreshMissionModeUI();
+        }
+
+        private void RefreshMissionModeUI()
+        {
+            GameManager gm = GameManager.Instance;
+            bool isStarted = gm != null && gm.hasStartedMission.Value;
+            bool isResolving = !isStarted && gm != null && gm.IsResolvingMission;
+            bool canChoose = !isStarted && !isResolving;
+
+            if (cardParent != null) cardParent.gameObject.SetActive(canChoose);
             if (activeMissionPanel != null) activeMissionPanel.SetActive(isStarted);
-            if (currentRealmLabel != null) currentRealmLabel.text = isStarted ? "Active realm" : "Selected realm";
-            if (sectionHeaderLabel != null) sectionHeaderLabel.text = isStarted ? "Info:" : "Available realms";
+            if (resolvingPanel != null) resolvingPanel.SetActive(isResolving);
+
+            if (currentRealmLabel != null)
+            {
+                currentRealmLabel.text = isStarted
+                    ? "Active realm"
+                    : isResolving
+                        ? "Portal status"
+                        : "Selected realm";
+            }
+
+            if (sectionHeaderLabel != null)
+            {
+                sectionHeaderLabel.text = isStarted
+                    ? "Info:"
+                    : isResolving
+                        ? "Closing previous realm... Please wait"
+                        : "Available realms";
+            }
 
             displayedMissionSeconds = int.MinValue;
 
@@ -205,15 +267,15 @@ namespace Base.WorldChooser
                 RefreshActiveMissionTimer(force: true);
             }
 
-            if (IsServer && oldState && !isStarted)
-            {
-                selectedMissionName.Value = default;
-                GenerateMissions(missionNumber);
-            }
+            UpdateSelectedMissionUI(selectedMissionName.Value);
 
-            if (!isStarted)
+            if (canChoose)
             {
                 RebuildCardsUI();
+            }
+            else
+            {
+                ClearUI();
             }
         }
 
@@ -284,7 +346,7 @@ namespace Base.WorldChooser
             {
                 if (totalPlayers == 0 || alivePlayers == totalPlayers)
                 {
-                    activeSquadSubtext.text = "ALL ALIVE, as far";
+                    activeSquadSubtext.text = "ALL ALIVE, so far";
                 }
                 else if (alivePlayers == 0)
                 {
@@ -370,6 +432,16 @@ namespace Base.WorldChooser
 
         private void UpdateSelectedMissionUI(FixedString64Bytes missionName)
         {
+            if (currentMissionText == null) return;
+
+            GameManager gm = GameManager.Instance;
+            if (gm != null && !gm.hasStartedMission.Value && gm.IsResolvingMission)
+            {
+                currentMissionText.text = "CLOSING...";
+                currentMissionText.color = StatusWarnColor;
+                return;
+            }
+
             if (missionName.IsEmpty)
             {
                 currentMissionText.text = "NONE";
@@ -411,7 +483,7 @@ namespace Base.WorldChooser
         private void GenerateMissions(int capacity)
         {
             var manager = GameManager.Instance;
-            if (!IsServer || manager == null || manager.hasStartedMission.Value) return;
+            if (!IsServer || manager == null || manager.hasStartedMission.Value || manager.IsResolvingMission) return;
             bool finalMission = CampaignProgression.RequiresFinalMission(manager.teamRating.Value,
                 manager.campaignCompleted.Value);
             if (!finalMission && (availableWorlds == null || availableWorlds.Length == 0))
@@ -422,7 +494,7 @@ namespace Base.WorldChooser
 
             selectedMissionIndex.Value = -1;
             selectedMissionName.Value = default;
-            manager.missionName = string.Empty;
+            manager.ClearSelectedMissionServer();
             availableMissions.Clear();
 
             int currentRating = manager.teamRating.Value;
@@ -435,7 +507,7 @@ namespace Base.WorldChooser
                     : availableWorlds[Random.Range(0, availableWorlds.Length)]);
 
                 int difficultyStep = Mathf.Max(1, currentRating + i - 1);
-                var dangerLevels = manager.MissionSpawner.CreateMissionDangers(difficultyStep, finalMission);
+                var dangerLevels = manager.MissionSpawner.CreateMissionDangers(difficultyStep, finalMission, missionName.ToString());
                 if (dangerLevels.Length == 0) continue;
 
                 availableMissions.Add(new MissionData
@@ -462,8 +534,7 @@ namespace Base.WorldChooser
             }
 
             var mission = availableMissions[missionIndex];
-            GameManager.Instance.missionName = mission.missionName.ToString();
-            GameManager.Instance.dangerLevels = mission.dangerLevels;
+            GameManager.Instance.SetSelectedMissionServer(mission.missionName.ToString(), mission.dangerLevels);
             selectedMissionName.Value = mission.missionName;
             selectedMissionIndex.Value = missionIndex;
         }

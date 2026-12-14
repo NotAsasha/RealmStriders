@@ -3,6 +3,7 @@ using Enemy;
 using FileSystem.Scripts;
 using Game;
 using Player;
+using Player.Movement;
 using Portals;
 using Steam;
 using System.Collections;
@@ -27,6 +28,10 @@ public class GameManager : NetworkBehaviour
     public NetworkVariable<bool> campaignCompleted = new(false, writePerm: NetworkVariableWritePermission.Server);
     public readonly NetworkVariable<bool> endReturnLocked = new(false,
         NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    public readonly NetworkVariable<bool> isResolvingMission = new(false,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    public readonly NetworkVariable<bool> hasSelectedMission = new(false,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     public readonly NetworkVariable<int> missionTotalEnemies = new(0,
         NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     public readonly NetworkVariable<int> missionCapturedEnemies = new(0,
@@ -45,7 +50,7 @@ public class GameManager : NetworkBehaviour
         : 0;
 
     public Scene missionScene;
-    public string missionName = "World1";
+    public string missionName = string.Empty;
     // Pre-rolled danger tier per enemy, set when the team selects a mission.
     public FixedList32Bytes<int> dangerLevels;
 
@@ -65,8 +70,21 @@ public class GameManager : NetworkBehaviour
     private bool missionEnemiesReady;
     private PortalManager subscribedPortalManager;
     private Scene activeProbeScene;
+    private Scene cachedLobbyScene;
+    private Camera trackedPlayerCamera;
+    private float authoredPlayerFarClipPlane = 2000f;
+    private bool playerCameraClampedToBase;
+    private bool playerCameraCustomCullingActive;
+    private static readonly List<Terrain> ActiveTerrainsBuffer = new();
+    private readonly List<Terrain> suppressedFoliageTerrains = new();
 
-    public bool IsResolvingMission => stopMissionRoutine != null;
+    // Lobby base occupies Y in [-50.1, -39.8] (3D diagonal ~37.6m), while all additive
+    // mission geometry and upper portal objects sit at Y >= -7.0.
+    private const float BaseCeilingCullPlaneY = -25f;
+    private const float BaseFarClipPlane = 42f;
+
+    public bool IsResolvingMission => stopMissionRoutine != null || isResolvingMission.Value;
+    public bool HasSelectedMission => IsSpawned ? hasSelectedMission.Value : !string.IsNullOrEmpty(missionName);
     public static event System.Action FinalTargetsCaptured;
     public EnemySpawner MissionSpawner => spawner;
 
@@ -78,7 +96,34 @@ public class GameManager : NetworkBehaviour
         DontDestroyOnLoad(gameObject);
 
         spawner = GetComponent<EnemySpawner>();
+        RefreshCachedLobbyScene();
         ConfigureProbeStreaming();
+    }
+
+    private void OnEnable()
+    {
+        SceneManager.sceneLoaded += OnAnySceneLoaded;
+        SceneManager.sceneUnloaded += OnAnySceneUnloaded;
+        RefreshCachedLobbyScene();
+        RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+        RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
+    }
+
+    private void OnDisable()
+    {
+        SceneManager.sceneLoaded -= OnAnySceneLoaded;
+        SceneManager.sceneUnloaded -= OnAnySceneUnloaded;
+        RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+        RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+        RestoreSuppressedTerrains();
+        RestoreTrackedPlayerCamera();
+    }
+
+    public override void OnDestroy()
+    {
+        RestoreSuppressedTerrains();
+        RestoreTrackedPlayerCamera();
+        base.OnDestroy();
     }
 
     public override void OnNetworkSpawn()
@@ -89,6 +134,8 @@ public class GameManager : NetworkBehaviour
         ConfigureProbeStreaming();
         if (IsServer)
         {
+            isResolvingMission.Value = stopMissionRoutine != null;
+            hasSelectedMission.Value = !string.IsNullOrEmpty(missionName);
             NetworkManager.OnClientConnectedCallback += OnClientConnected;
             NetworkManager.OnClientDisconnectCallback += OnClientDisconnected;
             RefreshSquadCountsServer();
@@ -121,6 +168,7 @@ public class GameManager : NetworkBehaviour
         }
         if (stopMissionRoutine != null) StopCoroutine(stopMissionRoutine);
         stopMissionRoutine = null;
+        missionName = string.Empty;
         CancelAllLobbyRespawns();
         ClearMissionTargets();
         if (NetworkManager != null && NetworkManager.SceneManager != null)
@@ -221,10 +269,25 @@ public class GameManager : NetworkBehaviour
 
     #region MissionRpc
 
+    public void SetSelectedMissionServer(string selectedName, FixedList32Bytes<int> selectedDangerLevels)
+    {
+        if (!IsServer) return;
+        missionName = selectedName ?? string.Empty;
+        dangerLevels = selectedDangerLevels;
+        if (IsSpawned) hasSelectedMission.Value = !string.IsNullOrEmpty(missionName);
+    }
+
+    public void ClearSelectedMissionServer()
+    {
+        if (!IsServer) return;
+        missionName = string.Empty;
+        if (IsSpawned) hasSelectedMission.Value = false;
+    }
+
     public void StartMissionServer()
     {
         if (!IsServer || hasStartedMission.Value || IsResolvingMission) return;
-        if (missionName == "") return;
+        if (string.IsNullOrEmpty(missionName)) return;
         if (CampaignProgression.RequiresFinalMission(teamRating.Value, campaignCompleted.Value) &&
             missionName != CampaignProgression.FinalMissionName) return;
         if (!TryLoadWorld(missionName)) return;
@@ -259,6 +322,7 @@ public class GameManager : NetworkBehaviour
     private void BeginStopMission(bool timeExpired, bool teamWiped = false)
     {
         if (!IsServer || !hasStartedMission.Value || stopMissionRoutine != null) return;
+        if (IsSpawned) isResolvingMission.Value = true;
         stopMissionRoutine = StartCoroutine(StopMissionClock(timeExpired, teamWiped));
     }
 
@@ -275,7 +339,7 @@ public class GameManager : NetworkBehaviour
 
 
         //stop the mission (turn off the portals)
-        missionName = string.Empty;
+        ClearSelectedMissionServer();
         missionTotalEnemies.Value = 0;
         missionCapturedEnemies.Value = 0;
         hasStartedMission.Value = false;
@@ -308,6 +372,7 @@ public class GameManager : NetworkBehaviour
             SteamManager.Instance.CurrentLobby.Value.SetJoinable(true);
 
         stopMissionRoutine = null;
+        if (IsSpawned) isResolvingMission.Value = false;
     }
 
     #endregion
@@ -526,7 +591,7 @@ public class GameManager : NetworkBehaviour
             UpdateLocalSceneRpc(sceneName);
         }
 
-        missionEnemiesReady = spawner.SpawnEnemies(dangerLevels, sceneName == CampaignProgression.FinalMissionName);
+        missionEnemiesReady = spawner.SpawnEnemies(dangerLevels, sceneName == CampaignProgression.FinalMissionName, sceneName);
         if (!missionEnemiesReady)
         {
             Debug.LogError("Mission target setup failed; returning to the base without awarding progress.");
@@ -593,9 +658,157 @@ public class GameManager : NetworkBehaviour
 
     private void SyncLocalPlayerProbeScene()
     {
-        bool inLobby = PortalManager.Instance == null || PortalManager.Instance.isForward;
-        Scene targetScene = inLobby ? SceneManager.GetSceneByName("Lobby") : missionScene;
+        RefreshCachedLobbyScene();
+        Camera playerCam = PlayerMovement.Instance != null ? PlayerMovement.Instance.playerCamera : null;
+        bool inLobby = playerCam != null
+            ? playerCam.transform.position.y < BaseCeilingCullPlaneY - 1f
+            : (PortalManager.Instance == null || PortalManager.Instance.isForward);
+        Scene targetScene = inLobby ? cachedLobbyScene : missionScene;
         SetActiveProbeScene(targetScene);
+    }
+
+    private void OnAnySceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        RefreshCachedLobbyScene();
+    }
+
+    private void OnAnySceneUnloaded(Scene scene)
+    {
+        RefreshCachedLobbyScene();
+    }
+
+    private void RefreshCachedLobbyScene()
+    {
+        cachedLobbyScene = SceneManager.GetSceneByName("Lobby");
+    }
+
+    private void OnBeginCameraRendering(ScriptableRenderContext context, Camera cam)
+    {
+        if (Instance != this || cam == null) return;
+
+        Camera playerCam = PlayerMovement.Instance != null ? PlayerMovement.Instance.playerCamera : null;
+        if (playerCam == null)
+        {
+            if (trackedPlayerCamera != null) RestoreTrackedPlayerCamera();
+            return;
+        }
+
+        if (trackedPlayerCamera != playerCam)
+        {
+            RestoreTrackedPlayerCamera();
+            trackedPlayerCamera = playerCam;
+            authoredPlayerFarClipPlane = playerCam.farClipPlane;
+        }
+
+        if (cam != trackedPlayerCamera) return;
+
+        bool lobbyLoaded = cachedLobbyScene.IsValid() && cachedLobbyScene.isLoaded;
+        Vector3 camPos = cam.transform.position;
+        bool inUndergroundBase = lobbyLoaded && camPos.y < BaseCeilingCullPlaneY - 1f;
+
+        if (lobbyLoaded && missionScene.IsValid() && missionScene.isLoaded)
+        {
+            SetActiveProbeScene(inUndergroundBase ? cachedLobbyScene : missionScene);
+        }
+
+        if (!inUndergroundBase)
+        {
+            if (playerCameraClampedToBase)
+            {
+                cam.farClipPlane = authoredPlayerFarClipPlane;
+                playerCameraClampedToBase = false;
+            }
+            if (playerCameraCustomCullingActive)
+            {
+                cam.ResetCullingMatrix();
+                playerCameraCustomCullingActive = false;
+            }
+            return;
+        }
+
+        // Prevent the underground Base camera from culling or rendering the additive mission
+        // scene ~48m overhead (renderers, punctual shadow maps and legacy Terrain grass).
+        if (!playerCameraClampedToBase || !Mathf.Approximately(cam.farClipPlane, BaseFarClipPlane))
+        {
+            cam.farClipPlane = BaseFarClipPlane;
+            playerCameraClampedToBase = true;
+        }
+
+        cam.ResetCullingMatrix();
+        playerCameraCustomCullingActive = false;
+
+        Transform camTransform = cam.transform;
+        float halfHeight = BaseFarClipPlane * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        float halfWidth = halfHeight * cam.aspect;
+        Vector3 forward = camTransform.forward;
+        Vector3 right = camTransform.right;
+        Vector3 up = camTransform.up;
+        float maxFrustumY = camPos.y + forward.y * BaseFarClipPlane +
+                            Mathf.Abs(right.y) * halfWidth + Mathf.Abs(up.y) * halfHeight;
+
+        if (maxFrustumY > BaseCeilingCullPlaneY)
+        {
+            float distanceToCeilingPlane = BaseCeilingCullPlaneY - camPos.y;
+            Vector4 ceilingPlane = new(0f, -1f, 0f, BaseCeilingCullPlaneY);
+            float scale = (2f * cam.nearClipPlane) / distanceToCeilingPlane;
+            Matrix4x4 cullingMatrix = cam.cullingMatrix;
+            cullingMatrix.SetRow(2, cullingMatrix.GetRow(3) - scale * ceilingPlane);
+            cam.cullingMatrix = cullingMatrix;
+            playerCameraCustomCullingActive = true;
+        }
+
+        RestoreSuppressedTerrains();
+        ActiveTerrainsBuffer.Clear();
+        Terrain.GetActiveTerrains(ActiveTerrainsBuffer);
+        for (int i = 0; i < ActiveTerrainsBuffer.Count; i++)
+        {
+            Terrain terrain = ActiveTerrainsBuffer[i];
+            if (terrain != null && terrain.drawTreesAndFoliage && camPos.y < terrain.transform.position.y - 10f)
+            {
+                terrain.drawTreesAndFoliage = false;
+                suppressedFoliageTerrains.Add(terrain);
+            }
+        }
+    }
+
+    private void OnEndCameraRendering(ScriptableRenderContext context, Camera cam)
+    {
+        if (Instance != this || cam != trackedPlayerCamera) return;
+
+        if (playerCameraCustomCullingActive && cam != null)
+        {
+            cam.ResetCullingMatrix();
+            playerCameraCustomCullingActive = false;
+        }
+        RestoreSuppressedTerrains();
+    }
+
+    private void RestoreSuppressedTerrains()
+    {
+        for (int i = 0; i < suppressedFoliageTerrains.Count; i++)
+        {
+            Terrain terrain = suppressedFoliageTerrains[i];
+            if (terrain != null) terrain.drawTreesAndFoliage = true;
+        }
+        suppressedFoliageTerrains.Clear();
+    }
+
+    private void RestoreTrackedPlayerCamera()
+    {
+        if (trackedPlayerCamera != null)
+        {
+            if (playerCameraClampedToBase)
+            {
+                trackedPlayerCamera.farClipPlane = authoredPlayerFarClipPlane;
+            }
+            if (playerCameraCustomCullingActive)
+            {
+                trackedPlayerCamera.ResetCullingMatrix();
+            }
+        }
+        trackedPlayerCamera = null;
+        playerCameraClampedToBase = false;
+        playerCameraCustomCullingActive = false;
     }
 
     private static void ConfigureProbeStreaming()

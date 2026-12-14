@@ -9,6 +9,8 @@ namespace Enemy
     public class EnemySpawner : NetworkBehaviour
     {
         [SerializeField] private EnemyPool[] enemiesByDanger;
+        [Tooltip("Optional per-map enemy pools keyed by mission scene name (e.g. Field, Casino, Library). Falls back to enemiesByDanger.")]
+        [SerializeField] private MapEnemyPool[] mapEnemyPools;
         [SerializeField, Min(2)] private int maximumThreatBudget = 20;
         [SerializeField, Range(1, 7)] private int maximumMissionEnemies = 5;
         [SerializeField] private Enemy[] finalMissionEnemies;
@@ -19,7 +21,7 @@ namespace Enemy
         [SerializeField] private float spawnRadius = 100f;
         [SerializeField] private Vector3 portalPos = new(3f, 0f, 0f);
 
-        public FixedList32Bytes<int> CreateMissionDangers(int teamRating, bool finalMission)
+        public FixedList32Bytes<int> CreateMissionDangers(int teamRating, bool finalMission, string mapName = null)
         {
             var dangers = new FixedList32Bytes<int>();
             if (finalMission)
@@ -30,10 +32,19 @@ namespace Enemy
                 return dangers;
             }
 
+            EnemyPool[] pools = ResolvePoolsForMap(mapName);
+            int availableMaxTier = pools != null ? pools.Length : 0;
+            int maxDanger = Mathf.Min(GetMaxDanger(teamRating), availableMaxTier);
+            if (maxDanger < 1)
+            {
+                Debug.LogError($"No enemy pools configured for map '{mapName}'.", this);
+                return dangers;
+            }
+
             int limit = Mathf.Max(2, maximumThreatBudget);
             int budget = Mathf.Min(limit, Mathf.Clamp(teamRating, 0, limit) + 2);
             int maxEnemies = Mathf.Clamp(maximumMissionEnemies, 1, dangers.Capacity);
-            foreach (int danger in EnemyEncounterBudget.Generate(budget, GetMaxDanger(teamRating),
+            foreach (int danger in EnemyEncounterBudget.Generate(budget, maxDanger,
                 maxEnemies, encounterRandom)) dangers.Add(danger);
             return dangers;
         }
@@ -58,11 +69,13 @@ namespace Enemy
             return true;
         }
 
-        public bool SpawnEnemies(FixedList32Bytes<int> dangerLevels, bool finalMission = false)
+        public bool SpawnEnemies(FixedList32Bytes<int> dangerLevels, bool finalMission = false, string mapName = null)
         {
             if (!IsServer || dangerLevels.Length == 0) return false;
             if (finalMission && (!ValidateFinalRoster(dangerLevels.Capacity) ||
                 finalMissionEnemies.Length != dangerLevels.Length)) return false;
+
+            EnemyPool[] activePools = finalMission ? null : ResolvePoolsForMap(mapName);
 
             var prefabs = new GameObject[dangerLevels.Length];
             var positions = new Vector3[dangerLevels.Length];
@@ -76,8 +89,8 @@ namespace Enemy
                 }
                 else
                 {
-                    if (enemiesByDanger == null || danger < 1 || danger > enemiesByDanger.Length) return false;
-                    var pool = enemiesByDanger[danger - 1].enemies;
+                    if (activePools == null || danger < 1 || danger > activePools.Length) return false;
+                    var pool = activePools[danger - 1].enemies;
                     if (pool == null || pool.Length == 0) return false;
                     prefabs[i] = pool[Random.Range(0, pool.Length)];
                 }
@@ -98,6 +111,27 @@ namespace Enemy
                 GameManager.Instance.RegisterMissionEnemy(enemy.GetComponent<Enemy>());
             }
             return true;
+        }
+
+        private EnemyPool[] ResolvePoolsForMap(string mapName)
+        {
+            if (!string.IsNullOrEmpty(mapName) && mapEnemyPools != null)
+            {
+                for (int i = 0; i < mapEnemyPools.Length; i++)
+                {
+                    MapEnemyPool entry = mapEnemyPools[i];
+                    if (entry != null &&
+                        !string.IsNullOrEmpty(entry.mapName) &&
+                        string.Equals(entry.mapName, mapName, System.StringComparison.OrdinalIgnoreCase) &&
+                        entry.enemiesByDanger != null &&
+                        entry.enemiesByDanger.Length > 0)
+                    {
+                        return entry.enemiesByDanger;
+                    }
+                }
+            }
+
+            return enemiesByDanger;
         }
 
         public static int GetMaxDanger(int teamRating)
@@ -136,5 +170,12 @@ namespace Enemy
     public class EnemyPool
     {
         public GameObject[] enemies;
+    }
+
+    [System.Serializable]
+    public class MapEnemyPool
+    {
+        public string mapName;
+        public EnemyPool[] enemiesByDanger;
     }
 }

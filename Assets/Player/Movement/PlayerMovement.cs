@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using FileSystem.Scripts;
+using Player.Equipment;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -70,7 +71,10 @@ namespace Player.Movement
         private float EffectiveCrouchHeight => Mathf.Clamp(crouchHeight, player.radius * 2f, standingHeight);
 
         private CharacterController player;
+        private Inventory inventory;
         private Vector3 velocity;
+        private Vector3 externalPullVelocity;
+        private const float MaxExternalPullSpeed = 13f;
         private float currentSpeed;
         private Transform playerTransform;
         private SettingsFile settingsFile;
@@ -95,6 +99,7 @@ namespace Player.Movement
         {
             player = GetComponent<CharacterController>();
             human = GetComponent<Human>();
+            TryGetComponent(out inventory);
             playerTransform = transform;
             standingHeight = player.height;
             standingCenter = player.center;
@@ -302,8 +307,18 @@ namespace Player.Movement
             if (!IsOwner || !dead) return;
             crouchRequested = false;
             jumpRequested = false;
+            externalPullVelocity = Vector3.zero;
             isCrouching.Value = false;
             currentNoiseRadius.Value = 0f;
+        }
+
+        public void AddExternalPull(Vector3 pullVelocity)
+        {
+            if (!IsSpawned || !IsOwner || isPaused || isInInteraction || isNonGameplayScene) return;
+            if (human != null && (human.isDead.Value || human.IsEffectActive(EffectType.Freeze))) return;
+
+            pullVelocity.y = 0f;
+            externalPullVelocity = Vector3.ClampMagnitude(externalPullVelocity + pullVelocity, MaxExternalPullSpeed);
         }
 
         private void UpdateCrouch()
@@ -358,6 +373,7 @@ namespace Player.Movement
             {
                 velocity = Vector3.zero;
                 previousMove = Vector3.zero;
+                externalPullVelocity = Vector3.zero;
                 jumpRequested = false;
                 if (currentNoiseRadius.Value != 0f) currentNoiseRadius.Value = 0f;
                 return;
@@ -401,6 +417,14 @@ namespace Player.Movement
                 playerAudio.PlayFootstep(IsCrouching ? (isRunning ? 0.5f : 0.7f) : (isRunning ? 0.3f : 0.5f));
                 targetNoise = IsCrouching ? (isRunning ? walkNoiseRadius : walkNoiseRadius * crouchNoiseMultiplier) :
                     (isRunning ? runNoiseRadius : walkNoiseRadius);
+                if (inventory != null)
+                {
+                    Item activeItem = inventory.GetActiveItem();
+                    if (activeItem != null)
+                    {
+                        targetNoise *= activeItem.FootstepNoiseMultiplier;
+                    }
+                }
             }
 
             if (currentNoiseRadius.Value != targetNoise)
@@ -411,7 +435,8 @@ namespace Player.Movement
             //Apply movement
             Vector3 targetMove = move * currentSpeed;
             previousMove = Vector3.Lerp(previousMove, targetMove, 15f * dt);
-            player.Move((previousMove + velocity) * dt);
+            player.Move((previousMove + velocity + externalPullVelocity) * dt);
+            externalPullVelocity = Vector3.zero;
 
             //Fall Multiplier
             if (player.isGrounded)

@@ -2,7 +2,7 @@
 
 Enemy content lives under `Assets/Enemy/`. `Enemy`, `EntityDetector`, movement,
 `EnemySounds` and `EnemySpawner` provide shared behaviour. Current specialized
-areas are Casino, Grabar, InvisiMan, LureMan, Runner and Shocker.
+areas are Casino, Grabar, Grinder, InvisiMan, LureMan, Runner, Shocker and Walker.
 
 ## Spawning
 
@@ -12,10 +12,16 @@ the mission scene and spawns its NetworkObject.
 
 | Rating used for the mission card | Highest eligible spawn-pool tier |
 | --- | --- |
-| 1–3 | 2 (Grabar, Runner) |
+| 1–3 | 2 (Tier 1: Grabar, Runner; Tier 2: Grinder, plus Walker on Field and Library) |
 | 4–6 | 3 (adds LureMan, Shocker) |
 | 7–9 | 4 (adds CasinoMonster) |
 | 10+ | 5 (adds InvisiMan) |
+
+`EnemySpawner` supports per-map spawn pools (`mapEnemyPools`) keyed by mission
+scene name, falling back to `enemiesByDanger` for unlisted maps. `Walker` is
+included in Tier 2 on `Field` and `Library` and excluded from `Casino`, where
+low ceilings (4–5 m across much of the floorplan and 4 m doors) cannot clear
+its ~5.5 m height.
 
 WorldChooser offsets the team rating by −1, 0 and +1 for its three ordinary
 cards, with a minimum card rating of 1. Each card spends a threat budget of
@@ -35,8 +41,8 @@ in pool 1 and has danger level 2. Hit points are a separate stat. The InvisiMan
 prefab starts with 5 HP.
 
 End bypasses budget rolls and uses `finalMissionEnemies`, explicitly configured
-on the GameManager prefab: Grabar, Runner, LureMan, Shocker, CasinoMonster and
-InvisiMan, once each. Its card derives six targets and their difficulty from
+on the GameManager prefab: Grabar, Runner, LureMan, Shocker, CasinoMonster,
+InvisiMan and Walker, once each. Its card derives seven targets and their difficulty from
 that same roster. Positions remain random. Missing/duplicate roster entries or
 an oversized roster are configuration errors; there is no random replacement.
 All prefab references and spawn positions are prepared before spawning any
@@ -69,8 +75,10 @@ the target's rounded danger level. Zero and one effective star both use
   weakened targets and multi-beam tethers) and trigger active **struggle
   bursts** at `35%` and `70%` progress: screaming, alerting nearby enemies and
   performing monster-specific resistance (e.g. `Runner` sharp lateral zig-zag,
-  `Grabar` eye-lock lunge, `Shocker` defensive charge when not wet, `LureMan`
-  wide-radius distress lure, `CasinoMonster` aggressive scramble). Freezing an
+  `Grabar` eye-lock lunge, `Grinder` 2.2-second hypnosis surge with widened cone
+  and boosted pull, `Shocker` defensive charge when not wet, `LureMan`
+  wide-radius distress lure, `CasinoMonster` aggressive scramble, `Walker`
+  short-range voice/radio jam pulse and lunge toward the capturer). Freezing an
   enemy suppresses struggle bursts.
 - The holder and their child colliders are excluded from target detection;
   dropping removes that exclusion.
@@ -144,6 +152,51 @@ Entity replicates Freeze/weakness. Despawn stops timers and presentation.
 
 Shocker's role, counterplay and balance targets remain open. Host/client
 playtesting must include a stored cage and mission-end despawn.
+
+## Walker (Hush) and WalkerCage
+
+`Walker` is a tall, blind, sound-hunting monster driven by procedural 4-leg
+`ChainIKConstraint` locomotion. Its `EntityDetector` has zero vision range; it
+tracks players strictly through noise (`×1.8` multiplier on `currentNoiseRadius`)
+and ignores quiet crouch walking (`IsCrouching` below `walkNoiseRadius`), while
+still hearing crouch-running, standing movement, voice and equipment lures
+(`Subwoofer`, `LeafBlower`, `LureCage`, `WalkieTalkie`). `Lure` calls pull
+Walker at `chaseSpeed` and turn its head bone toward the last heard position.
+While actively tethered by `LeafBlower`, an unfrozen Walker tracks the live
+capturer position continuously at `chaseSpeed` (subject to tether drag as
+weaknesses stack) rather than lagging behind periodic lure ticks, while distant
+external lures (`Subwoofer`, `LureCage`) can still divert it.
+
+During `35%` and `70%` capture struggles, unfrozen `Walker` emits a 2.5-second
+hush pulse (18 m radius) that temporarily jams nearby voice chat and
+`WalkieTalkie` transmission/reception while lunging toward the capturer.
+
+`WalkerCage` (`PrefabId = 38`) passively multiplies the active holder's
+footstep noise radius by `0.5` while equipped in hand.
+
+## Grinder and GrinderCage
+
+`Grinder` is a Tier 2 (`dangerLevel = 2`) ambush monster available on all
+ordinary maps (`Field`, `Library`, `Casino`). While no living player is within
+18 m, it relocates slowly on its three tripod legs; whenever a living player
+enters that radius, it roots in place, stops moving, and slowly rotates toward
+the nearest living player (pausing rotation while frozen or blinded). Touching
+an active Grinder is lethal.
+
+When a player is inside Grinder's front cone (130° arc, 16 m range), has clear
+line of sight, and gazes toward its dangling Eye, local hypnosis ramps up —
+pulling the player toward Grinder via `PlayerMovement.AddExternalPull` and
+gently tugging their gaze/FOV via `CameraMovement.AddLookPull` (capped so a
+deliberate mouse flick can break free). Flanking outside the front cone,
+breaking line of sight, wetting Grinder (`WaterGun`/`Sprinkler`), freezing it
+(`Taser`), or blinding it with `Flashbang` (5 s) disables hypnosis and visibly
+droops the eye stalk. During `35%` and `70%` capture struggles, an active
+Grinder triggers a 2.2-second Hypnosis Surge (wider cone, stronger pull, faster
+crank spin).
+
+`GrinderCage` (`PrefabId = 39`) acts as a living monster compass: its miniature
+Eye turns toward the nearest living enemy (up to 45 m) and its hand-crank spins
+faster as that threat gets closer.
 
 ## Adding or changing a monster
 

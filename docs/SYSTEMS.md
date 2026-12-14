@@ -166,12 +166,26 @@ and [ceiling clock authoring](CONTENT_PIPELINE.md#tutorial-ceiling-clock).
   post-processing. Tune intensity, stroke radius and stretch, tone, color
   variation and canvas texture on the material. Overlay UI is unaffected.
   Disable the renderer feature to remove the render pass.
-- `PortalCamera` disables rendering while hidden, outside view/range or
-  throttled by the Performant distance check. The behaviour stays active to
-  wake its Camera and keeps the previous render texture. `PortalManager`
-  creates the textures before first opening. `SciFiFogRenderFeature` skips
-  render-texture cameras: its ray-marched fog is intended for on-screen views
-  and is too expensive to repeat for a portal image, especially in Field.
+- `ItemOutlineFeature` and `ItemOutlineRegistry` apply a proximity white-cyan
+  outline to nearby lying `Item` renderers using Rendering Layer 8
+  (`ItemOutline`), visible through grass and obstacles with occluded dimming.
+  Tune distance and bias on `Assets/Materials/ItemOutlineMask.mat`, and colors
+  and thickness on `Assets/Materials/ItemOutlineComposite.mat`. Offscreen/portal
+  cameras and frames with no nearby items skip the pass.
+- `PortalCamera` disables rendering while hidden, outside view/range, occluded by
+  structural walls (`visibilityOccluders`), across the vertical Lobby/mission
+  separation or throttled by the Performant distance check, and narrows its
+  `cullingMatrix` to the portal's projected on-screen aperture while preserving
+  the oblique near clip plane. The behaviour stays active to wake its Camera and
+  keeps the previous render texture, using its own `farClipPlane` so clamping the
+  main camera in Lobby does not truncate the portal view. While the local player
+  camera is underground in Lobby, `GameManager` clamps its `farClipPlane`, clips
+  frustum culling at the `Y <= -25` ceiling separator, suppresses upper-terrain
+  foliage and keeps the active APV probe scene aligned with the camera's zone.
+  `PortalManager` creates the textures before first opening.
+  `SciFiFogRenderFeature` skips render-texture cameras: its ray-marched fog is
+  intended for on-screen views and is too expensive to repeat for a portal image,
+  especially in Field.
 - Reserve renderer index 1 for `URP-Radar-Renderer` in each quality asset.
   It uses Forward with the RadarOnly marker pass. Main renderers use Auto
   intermediate textures. Fog and distortion passes request intermediates

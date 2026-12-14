@@ -44,6 +44,13 @@ namespace Player.Movement
         public float moveDuration = 0.5f;
 
         private float xRotation;
+        private Camera cachedCamera;
+        private float baseFieldOfView = 60f;
+        private Vector3 pendingLookPullTarget;
+        private float pendingLookPullStrength;
+        private float pendingFovReduction;
+        private const float MaxLookPullDegreesPerSecond = 40f;
+        private const float MaxFovReduction = 12f;
         private IInteractable interactable;
         private Collider lastAimCollider;
         private IInteractable lastAimInteractable;
@@ -83,6 +90,8 @@ namespace Player.Movement
 
             startPosition = transform.localPosition;
             movement = PlayerMovement.Instance;
+            TryGetComponent(out cachedCamera);
+            if (cachedCamera != null) baseFieldOfView = cachedCamera.fieldOfView;
 
             //terrible architecture, but hard to remake, TODO ?
             human = PlayerMovement.Instance.human;
@@ -120,6 +129,7 @@ namespace Player.Movement
             SetFirstPersonVisibility(false);
             ClearAimCache();
             CleanupInputHandlers();
+            ItemOutlineRegistry.ClearAll();
             UnityEngine.Cursor.lockState = CursorLockMode.None;
             UnityEngine.Cursor.visible = true;
         }
@@ -131,6 +141,7 @@ namespace Player.Movement
             SettingsFile.OnSettingsChanged -= UpdateSensitivity;
             if (Instance == this)
             {
+                ItemOutlineRegistry.ClearAll();
                 Instance = null;
                 UnityEngine.Cursor.lockState = CursorLockMode.None;
                 UnityEngine.Cursor.visible = true;
@@ -427,7 +438,7 @@ namespace Player.Movement
         void Update()
         {
             if (movement == null || human == null || movement.controls == null) return;
-            if (movement.isPaused || movement.isInInteraction || human.isDead.Value || human.IsEffectActive(EffectType.Freeze)) return;
+            if (movement.isPaused || movement.isInInteraction || human.isDead.Value || human.IsEffectActive(EffectType.Freeze)) { ClearLookPull(); RestoreCameraFov(); return; }
             transform.localPosition = Vector3.MoveTowards(transform.localPosition, GameplayPosition,
                 crouchCameraSpeed * Time.deltaTime);
 
@@ -449,6 +460,89 @@ namespace Player.Movement
             xRotation = Mathf.Clamp(xRotation, -90f, 90f);
             transform.localRotation = Quaternion.Euler(xRotation, 0f, 0f);
             playerBody.Rotate(Vector3.up * mouseX);
+            ApplyPendingLookPull();
+        }
+
+        private void LateUpdate()
+        {
+            if (!IsOwner || movement == null || human == null || !movement.IsSpawned) return;
+            if (human.isDead.Value || movement.isInInteraction)
+            {
+                ItemOutlineRegistry.ClearAll();
+                return;
+            }
+
+            ItemOutlineRegistry.UpdateProximity(transform.position);
+        }
+
+        /// <summary>
+        /// Gently pulls the local owner's gaze toward a world target for this frame (e.g. Grinder hypnosis).
+        /// Capped below deliberate mouse movement so the player can always flick away.
+        /// </summary>
+        public void AddLookPull(Vector3 worldTarget, float strength, float fovReduction = 0f)
+        {
+            if (!IsOwner || movement == null || human == null || movement.isPaused || movement.isInInteraction ||
+                human.isDead.Value || human.IsEffectActive(EffectType.Freeze))
+            {
+                return;
+            }
+
+            float clampedStrength = Mathf.Clamp01(strength);
+            if (clampedStrength > pendingLookPullStrength)
+            {
+                pendingLookPullStrength = clampedStrength;
+                pendingLookPullTarget = worldTarget;
+            }
+
+            pendingFovReduction = Mathf.Clamp(Mathf.Max(pendingFovReduction, fovReduction), 0f, MaxFovReduction);
+        }
+
+        private void ClearLookPull()
+        {
+            pendingLookPullStrength = 0f;
+            pendingFovReduction = 0f;
+        }
+
+        private void RestoreCameraFov()
+        {
+            if (cachedCamera != null)
+            {
+                cachedCamera.fieldOfView = Mathf.Lerp(cachedCamera.fieldOfView, baseFieldOfView, 8f * Time.deltaTime);
+            }
+        }
+
+        private void ApplyPendingLookPull()
+        {
+            if (pendingLookPullStrength > 0.001f)
+            {
+                Vector3 toTarget = pendingLookPullTarget - transform.position;
+                if (toTarget.sqrMagnitude > 0.01f)
+                {
+                    float maxStep = MaxLookPullDegreesPerSecond * pendingLookPullStrength * Time.deltaTime;
+
+                    Vector3 flatDir = new Vector3(toTarget.x, 0f, toTarget.z);
+                    if (flatDir.sqrMagnitude > 0.001f)
+                    {
+                        float yawDelta = Vector3.SignedAngle(playerBody.forward, flatDir.normalized, Vector3.up);
+                        playerBody.Rotate(Vector3.up * Mathf.Clamp(yawDelta, -maxStep, maxStep));
+                    }
+
+                    Vector3 localDir = playerBody.InverseTransformDirection(toTarget.normalized);
+                    float horizontal = Mathf.Max(0.01f, Mathf.Sqrt(localDir.x * localDir.x + localDir.z * localDir.z));
+                    float desiredPitch = Mathf.Clamp(-Mathf.Atan2(localDir.y, horizontal) * Mathf.Rad2Deg, -85f, 85f);
+                    float pitchDelta = Mathf.Clamp(desiredPitch - xRotation, -maxStep, maxStep);
+                    xRotation = Mathf.Clamp(xRotation + pitchDelta, -90f, 90f);
+                    transform.localRotation = Quaternion.Euler(xRotation, 0f, 0f);
+                }
+            }
+
+            if (cachedCamera != null)
+            {
+                float targetFov = baseFieldOfView - pendingFovReduction;
+                cachedCamera.fieldOfView = Mathf.Lerp(cachedCamera.fieldOfView, targetFov, 7f * Time.deltaTime);
+            }
+
+            ClearLookPull();
         }
     }
 }

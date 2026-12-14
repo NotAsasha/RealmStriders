@@ -204,7 +204,11 @@ namespace Player.Equipment.PortableCharger
             if (chargeSound != null && !chargeSound.isPlaying) chargeSound.Play();
         }
 
-        private void OnDisable() => StopBeam();
+        protected override void OnDisable()
+        {
+            StopBeam();
+            base.OnDisable();
+        }
 
         private void StopBeam()
         {

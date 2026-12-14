@@ -52,6 +52,7 @@ namespace Base.WorldChooser
         {
             if (worldChooser != null)
             {
+                if (!worldChooser.CanSelectMission) return;
                 // Only the mission index is sent — the server resolves dangerLevels itself.
                 worldChooser.SetMissionServerRpc(missionIndex);
             }

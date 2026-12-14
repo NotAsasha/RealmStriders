@@ -136,7 +136,8 @@ MonoBehaviour:
   - {fileID: 3673717338684693415}
   - {fileID: -6770612032925529826}
   - {fileID: 3318676381225334618}
-  m_RendererFeatureMap: adc0de57c6d2eee52f9e160bea56e681a79cbbcf6d4c8bd52ddce8915c40f71da79b7e9174aafb321e097d713af409a25a376aeb954e0e2e
+  - {fileID: 3941889246951151782}
+  m_RendererFeatureMap: adc0de57c6d2eee52f9e160bea56e681a79cbbcf6d4c8bd52ddce8915c40f71da79b7e9174aafb321e097d713af409a25a376aeb954e0e2ea69874946267b436
   m_UseNativeRenderPass: 0
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
@@ -215,3 +216,20 @@ MonoBehaviour:
   downsampleDepthShader: {fileID: 4800000, guid: cffeaeec0396a2c4dad475266cc8dfeb,
     type: 3}
   volumetricFogShader: {fileID: 4800000, guid: 08f816187f9af0244a95556ee0cab83f, type: 3}
+--- !u!114 &3941889246951151782
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ffb12a85cf80a94bb4223a1e90d5f92, type: 3}
+  m_Name: ItemOutlineFeature
+  m_EditorClassIdentifier: Assembly-CSharp::ItemOutlineFeature
+  m_Active: 1
+  maskMaterial: {fileID: 2100000, guid: 6e4f3ea50badeec46a2fcdef648062d5, type: 2}
+  compositeMaterial: {fileID: 2100000, guid: 4709a2478600ad948b58f4b19c665b28, type: 2}
+  renderingLayerIndex: 8
+  renderPassEvent: 550

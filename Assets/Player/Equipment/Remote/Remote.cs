@@ -54,10 +54,11 @@ namespace Player.Equipment.Remote
             base.OnNetworkDespawn();
         }
 
-        private void OnDisable()
+        protected override void OnDisable()
         {
             signalFlashUntil = 0f;
             SetIndicatorColor(idleIndicatorColor);
+            base.OnDisable();
         }
 
         private void Update()

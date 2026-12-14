@@ -102,7 +102,7 @@ This section includes design rules and current content and control details.
 
 At exactly team rating 15, an unfinished campaign offers only the End mission
 in WorldChooser. End contains exactly one Grabar, Runner, LureMan, Shocker,
-CasinoMonster and InvisiMan, with random positions. Completing End requires
+CasinoMonster, InvisiMan and Walker, with random positions. Completing End requires
 capturing every target and ending the mission with at least one living player
 back at the base. It grants the usual +1 rating and permanently marks that
 save as completed.

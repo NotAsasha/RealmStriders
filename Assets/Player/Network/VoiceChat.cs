@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Steamworks;
 using Unity.Netcode;
@@ -23,6 +24,53 @@ namespace Player.Network
 
         [Header("Local HUD")]
         [SerializeField] private GameObject voiceIndicator;
+
+        private static readonly Dictionary<ulong, float> serverJammedClientsUntil = new();
+        private static float localJammedUntilTime;
+
+        public static bool IsLocalPlayerJammed => Time.unscaledTime < localJammedUntilTime;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetVoiceJamState()
+        {
+            serverJammedClientsUntil.Clear();
+            localJammedUntilTime = 0f;
+        }
+
+        public static void ApplyHushJamServer(Vector3 origin, float radius, float duration)
+        {
+            if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer || duration <= 0f || radius <= 0f)
+                return;
+
+            float radiusSq = radius * radius;
+            float expiresAt = Time.unscaledTime + duration;
+            var clients = NetworkManager.Singleton.ConnectedClientsList;
+            for (int i = 0; i < clients.Count; i++)
+            {
+                NetworkClient client = clients[i];
+                if (client.PlayerObject == null) continue;
+                if ((client.PlayerObject.transform.position - origin).sqrMagnitude > radiusSq) continue;
+
+                if (serverJammedClientsUntil.TryGetValue(client.ClientId, out float existing))
+                    serverJammedClientsUntil[client.ClientId] = Mathf.Max(existing, expiresAt);
+                else
+                    serverJammedClientsUntil[client.ClientId] = expiresAt;
+            }
+        }
+
+        public static bool IsClientJammedServer(ulong clientId)
+        {
+            if (!serverJammedClientsUntil.TryGetValue(clientId, out float expiresAt)) return false;
+            if (Time.unscaledTime < expiresAt) return true;
+            serverJammedClientsUntil.Remove(clientId);
+            return false;
+        }
+
+        public static void ApplyLocalHushJam(float duration)
+        {
+            if (duration <= 0f) return;
+            localJammedUntilTime = Mathf.Max(localJammedUntilTime, Time.unscaledTime + duration);
+        }
 
         private MemoryStream voiceInputStream;
         private MemoryStream voiceOutputStream;
@@ -273,6 +321,12 @@ namespace Player.Network
                     if (voiceMode == VoiceMode.VoiceActivation && !isSpeaking)
                         continue;
 
+                    if (IsLocalPlayerJammed)
+                    {
+                        SetVoiceIndicatorVisible(false);
+                        continue;
+                    }
+
                     WalkieTalkie radio = inventory != null ? inventory.GetActiveItem() as WalkieTalkie : null;
                     bool isTransmittingRadio = radio != null && radio.CanTransmit();
                     if (isTransmittingRadio) radio.NotifyLocalTransmission();
@@ -326,6 +380,8 @@ namespace Player.Network
             if (rpcParams.Receive.SenderClientId != OwnerClientId) return;
 
             ulong senderClientId = rpcParams.Receive.SenderClientId;
+            if (IsClientJammedServer(senderClientId)) return;
+
             if (voiceSoundProducer != null && voiceLevel >= voiceNoiseThreshold)
             {
                 voiceSoundProducer.RefreshContinuousNoise();
@@ -346,6 +402,7 @@ namespace Player.Network
         private void ReceiveVoiceClientRpc(VoicePacket packet, bool isRadio, ulong senderClientId)
         {
             if (!SteamClient.IsValid || packet.Buffer == null || packet.Length <= 0 || packet.Length > packet.Buffer.Length) return;
+            if (IsLocalPlayerJammed) return;
 
             bool isMyOwnVoice = (senderClientId == NetworkManager.Singleton.LocalClientId);
 
@@ -425,7 +482,12 @@ namespace Player.Network
             if (IsOwner && settingsFile != null)
                 SettingsFile.OnSettingsChanged -= OnSettingsChanged;
 
-            if (IsOwner) SetRecording(false);
+            if (IsOwner)
+            {
+                SetRecording(false);
+                localJammedUntilTime = 0f;
+            }
+            if (IsServer) serverJammedClientsUntil.Remove(OwnerClientId);
             isVoiceButtonHeld = false;
             SetVoiceIndicatorVisible(false);
             if (proximityAudioSource != null)
