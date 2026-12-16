@@ -1,11 +1,12 @@
+using Enemy;
 using Unity.Netcode;
 using UnityEngine;
 
 namespace Player
 {
     /// <summary>
-    /// Client-side presentation for a capture. It intentionally owns no network state:
-    /// Entity starts it with a server timestamp, so each client can animate independently.
+    /// Client-side presentation for a CRT-shutdown capture collapse. It intentionally owns no
+    /// network state: Entity starts it with a server timestamp so host and clients animate in sync.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class CaptureTransformationController : MonoBehaviour
@@ -13,6 +14,8 @@ namespace Player
         private const string ImplosionShaderResource = "CaptureImplosion";
         private static readonly int CaptureProgressId = Shader.PropertyToID("_CaptureProgress");
         private static readonly int CaptureCenterId = Shader.PropertyToID("_CaptureCenterWS");
+        private static readonly int CaptureRadiusId = Shader.PropertyToID("_CaptureRadius");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
@@ -21,21 +24,33 @@ namespace Player
         [Header("Optional overrides")]
         [SerializeField] private Renderer[] modelRenderers;
         [SerializeField] private Material implosionMaterialTemplate;
+
+        [Header("Layered Capture Audio (CaptureSounds)")]
+        [Tooltip("Glitch/error clips played at capture start (randomly picked).")]
+        [SerializeField] private AudioClip[] errorGlitchClips;
+        [Tooltip("CRT TV power-off clip synced with horizontal line collapse.")]
+        [SerializeField] private AudioClip tvOffClip;
+        [Tooltip("Container/box close clip timed so its slam peak hits right as EnemyCage spawns.")]
+        [SerializeField] private AudioClip boxCloseClip;
+
+        [Header("Legacy Fallback Audio")]
         [SerializeField] private AudioClip vacuumLoop;
         [SerializeField] private AudioClip implosionPop;
 
         [Header("Procedural VFX")]
-        [SerializeField, Min(0.1f)] private float effectRadius = 1.2f;
-        [SerializeField, Range(0f, 2f)] private float vacuumVolume = 0.8f;
-        [SerializeField] private Color energyColor = new(0.2f, 0.85f, 1f, 1f);
+        [SerializeField, Min(0.1f)] private float effectRadius = 1.4f;
+        [SerializeField, Range(0f, 2f)] private float vacuumVolume = 0.85f;
+        [SerializeField] private Color energyColor = new(1.0f, 0.56f, 0.16f, 1f);
 
         private RendererBinding[] rendererBindings;
         private Animator[] animators;
         private float[] animatorSpeeds;
         private MaterialPropertyBlock propertyBlock;
         private Shader implosionShader;
+        private EnemyCensorTarget censorTarget;
         private double localStartTime;
         private float sequenceDuration;
+        private float computedVisualRadius;
         private Vector3 collapseCenter;
         private bool isPlaying;
         private bool materialsReplaced;
@@ -53,8 +68,10 @@ namespace Player
             animators = GetComponentsInChildren<Animator>(true);
             animatorSpeeds = new float[animators.Length];
             propertyBlock = new MaterialPropertyBlock();
+            censorTarget = GetComponent<EnemyCensorTarget>();
 
-            if (implosionMaterialTemplate == null)
+            // Only accept a custom material template if it actually supports the CRT collapse shader property.
+            if (implosionMaterialTemplate == null || !implosionMaterialTemplate.HasProperty(CaptureProgressId))
             {
                 implosionShader = Resources.Load<Shader>(ImplosionShaderResource);
             }
@@ -71,10 +88,26 @@ namespace Player
             localStartTime = Time.unscaledTimeAsDouble - elapsed;
             isPlaying = true;
 
+            computedVisualRadius = EstimateVisualRadius();
+            if (censorTarget != null)
+                censorTarget.TriggerGlitchBurst(1f);
+
             FreezeAnimators();
             ReplaceMaterials();
-            CaptureSequenceEffects.Play(gameObject.scene, center, localStartTime, duration, effectRadius,
-                energyColor, vacuumVolume, vacuumLoop, implosionPop);
+
+            float vfxRadius = Mathf.Max(effectRadius, computedVisualRadius);
+            var audioConfig = new CaptureSequenceAudioConfig
+            {
+                ErrorGlitchClips = errorGlitchClips,
+                TvOffClip = tvOffClip,
+                BoxCloseClip = boxCloseClip,
+                FallbackLoop = vacuumLoop,
+                FallbackPop = implosionPop,
+                MasterVolume = vacuumVolume
+            };
+
+            CaptureSequenceEffects.Play(gameObject.scene, center, localStartTime, duration, vfxRadius,
+                energyColor, audioConfig);
 
             // A late packet should still show the correct state on its first visible frame.
             UpdateVisuals(Mathf.Clamp01((float)(elapsed / sequenceDuration)));
@@ -95,18 +128,14 @@ namespace Player
 
         private void CacheRenderers()
         {
-            if (modelRenderers == null || modelRenderers.Length == 0)
-            {
-                modelRenderers = GetComponentsInChildren<Renderer>(true);
-            }
+            int radarLayer = LayerMask.NameToLayer("RadarOnly");
 
-            int usableRendererCount = 0;
-            for (int i = 0; i < modelRenderers.Length; i++)
+            int usableRendererCount = CountUsableRenderers(modelRenderers, radarLayer);
+            if (usableRendererCount == 0)
             {
-                if (modelRenderers[i] is MeshRenderer || modelRenderers[i] is SkinnedMeshRenderer)
-                {
-                    usableRendererCount++;
-                }
+                // Auto-collect if unassigned or if serialized array only holds null/broken references.
+                modelRenderers = GetComponentsInChildren<Renderer>(true);
+                usableRendererCount = CountUsableRenderers(modelRenderers, radarLayer);
             }
 
             rendererBindings = new RendererBinding[usableRendererCount];
@@ -114,7 +143,7 @@ namespace Player
             for (int i = 0; i < modelRenderers.Length; i++)
             {
                 Renderer renderer = modelRenderers[i];
-                if (renderer is not MeshRenderer && renderer is not SkinnedMeshRenderer) continue;
+                if (!IsUsableRenderer(renderer, radarLayer)) continue;
 
                 rendererBindings[bindingIndex++] = new RendererBinding
                 {
@@ -122,6 +151,50 @@ namespace Player
                     OriginalMaterials = renderer.sharedMaterials
                 };
             }
+        }
+
+        private static int CountUsableRenderers(Renderer[] renderers, int radarLayer)
+        {
+            if (renderers == null) return 0;
+            int count = 0;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (IsUsableRenderer(renderers[i], radarLayer))
+                    count++;
+            }
+            return count;
+        }
+
+        private static bool IsUsableRenderer(Renderer renderer, int radarLayer)
+        {
+            if (renderer == null) return false;
+            if (renderer is not MeshRenderer && renderer is not SkinnedMeshRenderer) return false;
+            if (radarLayer >= 0 && renderer.gameObject.layer == radarLayer) return false;
+            string lower = renderer.gameObject.name.ToLowerInvariant();
+            return !lower.Contains("radar") && !lower.Contains("captureoverlayclone");
+        }
+
+        private float EstimateVisualRadius()
+        {
+            Bounds combined = default;
+            bool hasBounds = false;
+            for (int i = 0; i < rendererBindings.Length; i++)
+            {
+                Renderer rend = rendererBindings[i].Renderer;
+                if (rend == null || !rend.enabled || !rend.gameObject.activeInHierarchy) continue;
+
+                if (!hasBounds)
+                {
+                    combined = rend.bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    combined.Encapsulate(rend.bounds);
+                }
+            }
+
+            return hasBounds ? Mathf.Clamp(combined.extents.magnitude * 0.85f, 0.7f, 3.6f) : effectRadius;
         }
 
         private void FreezeAnimators()
@@ -138,7 +211,13 @@ namespace Player
 
         private void ReplaceMaterials()
         {
-            if (implosionMaterialTemplate == null && implosionShader == null)
+            bool useTemplate = implosionMaterialTemplate != null && implosionMaterialTemplate.HasProperty(CaptureProgressId);
+            if (!useTemplate && implosionShader == null)
+            {
+                implosionShader = Resources.Load<Shader>(ImplosionShaderResource);
+            }
+
+            if (!useTemplate && implosionShader == null)
             {
                 Debug.LogWarning($"[{name}] Capture shader was not found. Add CaptureImplosion.shader to a Resources folder.", this);
                 return;
@@ -154,11 +233,12 @@ namespace Player
                 for (int materialIndex = 0; materialIndex < materialCount; materialIndex++)
                 {
                     Material source = binding.OriginalMaterials[materialIndex];
-                    Material implosionMaterial = implosionMaterialTemplate != null
+                    Material implosionMaterial = useTemplate
                         ? new Material(implosionMaterialTemplate)
                         : new Material(implosionShader);
 
                     CopySurfaceProperties(source, implosionMaterial);
+                    implosionMaterial.SetColor(EmissionColorId, energyColor);
                     binding.ImplosionMaterials[materialIndex] = implosionMaterial;
                 }
 
@@ -173,22 +253,14 @@ namespace Player
             if (source == null) return;
 
             if (source.HasProperty(BaseMapId))
-            {
                 destination.SetTexture(BaseMapId, source.GetTexture(BaseMapId));
-            }
             else if (source.HasProperty(MainTexId))
-            {
                 destination.SetTexture(BaseMapId, source.GetTexture(MainTexId));
-            }
 
             if (source.HasProperty(BaseColorId))
-            {
                 destination.SetColor(BaseColorId, source.GetColor(BaseColorId));
-            }
             else if (source.HasProperty(ColorId))
-            {
                 destination.SetColor(BaseColorId, source.GetColor(ColorId));
-            }
         }
 
         private void UpdateVisuals(float progress)
@@ -203,6 +275,7 @@ namespace Player
                     propertyBlock.Clear();
                     propertyBlock.SetFloat(CaptureProgressId, progress);
                     propertyBlock.SetVector(CaptureCenterId, collapseCenter);
+                    propertyBlock.SetFloat(CaptureRadiusId, computedVisualRadius);
                     binding.Renderer.SetPropertyBlock(propertyBlock, materialIndex);
                 }
             }
@@ -268,9 +341,7 @@ namespace Player
                 for (int materialIndex = 0; materialIndex < binding.ImplosionMaterials.Length; materialIndex++)
                 {
                     if (binding.ImplosionMaterials[materialIndex] != null)
-                    {
                         Destroy(binding.ImplosionMaterials[materialIndex]);
-                    }
                 }
 
                 binding.ImplosionMaterials = null;

@@ -34824,6 +34824,7 @@ GameObject:
   - component: {fileID: 43395999816653394}
   - component: {fileID: 444544759338885127}
   - component: {fileID: 6490914206027117172}
+  - component: {fileID: 5405168541146856059}
   m_Layer: 7
   m_Name: Shocker
   m_TagString: Untagged
@@ -35216,10 +35217,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Player.CaptureTransformationController
   modelRenderers: []
-  implosionMaterialTemplate: {fileID: 2100000, guid: 698883ec95c8dcc48984f516a86de42c,
-    type: 2}
-  vacuumLoop: {fileID: 8300000, guid: accc014927a8edb42b182f2167ec0736, type: 3}
-  implosionPop: {fileID: 8300000, guid: 7f4dc8c1301992642b1a31ac4f235213, type: 3}
+  implosionMaterialTemplate: {fileID: 0}
+  errorGlitchClips:
+  - {fileID: 8300000, guid: 7000a5c96dcdf354bbba4d5c8690a3c9, type: 3}
+  - {fileID: 8300000, guid: 366eddade1c23c046acf0bb07b4ab25a, type: 3}
+  tvOffClip: {fileID: 8300000, guid: 9157b42da9e9bff4d9543587b05b5968, type: 3}
+  boxCloseClip: {fileID: 8300000, guid: efe8891533a76fa4fa203b99def564ef, type: 3}
+  vacuumLoop: {fileID: 0}
+  implosionPop: {fileID: 0}
   effectRadius: 3
   vacuumVolume: 2
   energyColor: {r: 1, g: 0.19999999, b: 0.23132361, a: 1}
@@ -35274,6 +35279,11 @@ MonoBehaviour:
   captureSequenceDuration: 0.85
   captureLift: 1.1
   captureTransformation: {fileID: 7623451754018295720}
+  captureDecayGracePeriod: 1
+  captureDecayPerSecond: 0.2
+  assistSurgeAmount: 0.18
+  assistSurgeCooldown: 2.5
+  cooperativeSynergyBonusPerExtraCapturer: 0.35
   statusVisuals: {fileID: 0}
   shockAudioSource: {fileID: 6221278737657077665}
   shockAudioClip: {fileID: 8300000, guid: 17f59cf469750bf4590518a6e5ea73aa, type: 3}
@@ -35296,6 +35306,13 @@ MonoBehaviour:
   fleeDistance: 12
   fleeDirectionSamples: 5
   navMeshSampleDistance: 4
+  struggleThreshold1: 0.35
+  struggleThreshold2: 0.7
+  struggleAlertRadius: 22
+  struggleBurstDuration: 0.85
+  struggleSpeedBoost: 1.25
+  tetherStrongSpeedMultiplier: 0.82
+  tetherWeakSpeedMultiplier: 0.45
   stepSoundCooldown: 0.3
   chaseStepSoundCooldown: 0.15
   stepSoundRadius: 25
@@ -35485,6 +35502,46 @@ MonoBehaviour:
   applyHRTFToPathing: 1
   pathingMixLevel: 0.8
   normalizePathingEQ: 0
+--- !u!114 &5405168541146856059
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5629089953353955407}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0fad29527137eb49bf6e87808ad75b1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Enemy.EnemyCensorTarget
+  autoIncludeAllRenderers: 0
+  zones:
+  - zoneName: Head Orb (Censored)
+    renderers:
+    - {fileID: 6947810281365624298}
+    censorStrength: 0.84
+    heavyRedact: 0.72
+    expandMeters: 0
+    baseHeat: 0.14
+    reactivityMultiplier: 1
+  - zoneName: Body (Subtle)
+    renderers:
+    - {fileID: 3920466377260693176}
+    - {fileID: 2915820575591781885}
+    - {fileID: 7770607761948489189}
+    censorStrength: 0.4
+    heavyRedact: 0.14
+    expandMeters: 0
+    baseHeat: 0.08
+    reactivityMultiplier: 0.8
+  enemy: {fileID: 858551871322918889}
+  chaseHeatBoost: 0.65
+  tetherHeatBoost: 0.45
+  weakStackHeatBoost: 0.15
+  spikeBurstHeat: 0.95
+  heatSmoothSpeed: 4.5
+  burstDecaySpeed: 1.9
+  reduceOnDeath: 1
 --- !u!1 &6370119218078329889
 GameObject:
   m_ObjectHideFlags: 0
@@ -35771,6 +35828,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -1526964690268444965, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
         type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
+      objectReference: {fileID: 0}
+    - target: {fileID: -1526964690268444965, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
+        type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: 1110b537b479fe24e954371104a6426e, type: 2}
@@ -35781,14 +35843,29 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2509532258370234060, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
         type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
+      objectReference: {fileID: 0}
+    - target: {fileID: 2509532258370234060, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
+        type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: 35ee8dd17bb184a72a4eede329373443, type: 2}
     - target: {fileID: 2985478084322739907, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
         type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
+      objectReference: {fileID: 0}
+    - target: {fileID: 2985478084322739907, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
+        type: 3}
       propertyPath: 'm_Materials.Array.data[1]'
       value: 
       objectReference: {fileID: 2100000, guid: 1110b537b479fe24e954371104a6426e, type: 2}
+    - target: {fileID: 8417361359673230750, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
+        type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
+      objectReference: {fileID: 0}
     - target: {fileID: 8417361359673230750, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
         type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -41166,6 +41243,12 @@ Transform:
     type: 3}
   m_PrefabInstance: {fileID: 4807648579450598182}
   m_PrefabAsset: {fileID: 0}
+--- !u!137 &2915820575591781885 stripped
+SkinnedMeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -1526964690268444965, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
+    type: 3}
+  m_PrefabInstance: {fileID: 4807648579450598182}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &2986601765978908690 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7767223447606418228, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
@@ -46052,6 +46135,12 @@ Transform:
     type: 3}
   m_PrefabInstance: {fileID: 4807648579450598182}
   m_PrefabAsset: {fileID: 0}
+--- !u!137 &3920466377260693176 stripped
+SkinnedMeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8417361359673230750, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
+    type: 3}
+  m_PrefabInstance: {fileID: 4807648579450598182}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &4111262398063192298 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -309040044974646324, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
@@ -46180,6 +46269,12 @@ Transform:
     type: 3}
   m_PrefabInstance: {fileID: 4807648579450598182}
   m_PrefabAsset: {fileID: 0}
+--- !u!23 &6947810281365624298 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2509532258370234060, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
+    type: 3}
+  m_PrefabInstance: {fileID: 4807648579450598182}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &7220709566523107159 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2777929258193884273, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
@@ -46189,6 +46284,12 @@ Transform:
 --- !u!4 &7288302380169481140 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2854563699051640978, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
+    type: 3}
+  m_PrefabInstance: {fileID: 4807648579450598182}
+  m_PrefabAsset: {fileID: 0}
+--- !u!137 &7770607761948489189 stripped
+SkinnedMeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2985478084322739907, guid: 0145ba4c57e728d4a8a945ea11e7fdd6,
     type: 3}
   m_PrefabInstance: {fileID: 4807648579450598182}
   m_PrefabAsset: {fileID: 0}

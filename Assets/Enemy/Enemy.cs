@@ -104,6 +104,16 @@ namespace Enemy
             if (audioSource == null) TryGetComponent<AudioSource>(out audioSource);
         }
 
+        protected virtual void OnEnable()
+        {
+            EnemyProximityRegistry.Register(this);
+        }
+
+        protected virtual void OnDisable()
+        {
+            EnemyProximityRegistry.Unregister(this);
+        }
+
         protected virtual void Start()
         {
             if (chaseSpeed <= defaultSpeed)

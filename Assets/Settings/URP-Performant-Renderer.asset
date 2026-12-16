@@ -67,7 +67,8 @@ MonoBehaviour:
   - {fileID: 710727903222359905}
   - {fileID: -1156847720969275093}
   - {fileID: -6505833092952691240}
-  m_RendererFeatureMap: 61e7862b4303dd092bf96784200df2efd8ed927645a3b6a5
+  - {fileID: 641655524978740298}
+  m_RendererFeatureMap: 61e7862b4303dd092bf96784200df2efd8ed927645a3b6a54a4c86e24c9ee708
   m_UseNativeRenderPass: 0
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
@@ -96,6 +97,33 @@ MonoBehaviour:
   m_DepthTextureFormat: 0
   m_AccurateGbufferNormals: 0
   m_IntermediateTextureMode: 0
+--- !u!114 &641655524978740298
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c9a0535fcdd3e0448f29c0db671a0d1, type: 3}
+  m_Name: GrungeHorrorCameraFeature
+  m_EditorClassIdentifier: Assembly-CSharp::GrungeHorrorCameraFeature
+  m_Active: 1
+  passMaterial: {fileID: 2100000, guid: 941b181cb54f8624f9f4352f2f2c64b1, type: 2}
+  censorMaskMaterial: {fileID: 2100000, guid: fc6996c42a5d8be49ba2bd5987a05153, type: 2}
+  censorRenderingLayerIndex: 9
+  renderPassEvent: 600
+  renderInSceneView: 1
+  maskResolutionScale: 0.5
+  enableCensorEdgeBleed: 0
+  liteMode: 1
+  dreadStartDistance: 18
+  dreadMaxDistance: 3.2
+  chaseDreadBoost: 0.35
+  dreadAttackSpeed: 5.5
+  dreadDecaySpeed: 1.6
+  editorPreviewDread: 0
 --- !u!114 &710727903222359905
 MonoBehaviour:
   m_ObjectHideFlags: 0

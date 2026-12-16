@@ -34138,7 +34138,7 @@ MeshRenderer:
   m_SmallMeshCulling: 1
   m_ForceMeshLod: -1
   m_MeshLodSelectionBias: 0
-  m_RenderingLayerMask: 1
+  m_RenderingLayerMask: 513
   m_RendererPriority: 0
   m_Materials:
   - {fileID: 4874126678125670354, guid: 4d63e67b6548f1042aa26b15fddcc01a, type: 3}
@@ -34614,6 +34614,7 @@ GameObject:
   - component: {fileID: 2475210723435903245}
   - component: {fileID: 3986010958296416019}
   - component: {fileID: 7429920031020877592}
+  - component: {fileID: 1181841346453332807}
   m_Layer: 7
   m_Name: Grinder
   m_TagString: Untagged
@@ -34970,11 +34971,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Player.CaptureTransformationController
   modelRenderers: []
   implosionMaterialTemplate: {fileID: 0}
+  errorGlitchClips:
+  - {fileID: 8300000, guid: 7000a5c96dcdf354bbba4d5c8690a3c9, type: 3}
+  - {fileID: 8300000, guid: 366eddade1c23c046acf0bb07b4ab25a, type: 3}
+  tvOffClip: {fileID: 8300000, guid: 9157b42da9e9bff4d9543587b05b5968, type: 3}
+  boxCloseClip: {fileID: 8300000, guid: efe8891533a76fa4fa203b99def564ef, type: 3}
   vacuumLoop: {fileID: 0}
   implosionPop: {fileID: 0}
-  effectRadius: 1.2
+  effectRadius: 1.8
   vacuumVolume: 0.8
-  energyColor: {r: 0.2, g: 0.85, b: 1, a: 1}
+  energyColor: {r: 1, g: 0.34, b: 0.12, a: 1}
 --- !u!82 &8180091005662929554
 AudioSource:
   m_ObjectHideFlags: 0
@@ -35210,6 +35216,55 @@ MonoBehaviour:
   - audioSource: {fileID: 7119905898959077249}
     acousticSource: {fileID: 5073920907050399444}
   refreshInterval: 0.1
+--- !u!114 &1181841346453332807
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3663445192140105308}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0fad29527137eb49bf6e87808ad75b1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Enemy.EnemyCensorTarget
+  autoIncludeAllRenderers: 0
+  zones:
+  - zoneName: Grinder Rollers (Censored)
+    renderers:
+    - {fileID: 2138708425255844330}
+    - {fileID: 621641223854952902}
+    censorStrength: 0.92
+    heavyRedact: 0.84
+    expandMeters: 0
+    baseHeat: 0.16
+    reactivityMultiplier: 1.05
+  - zoneName: Hypnotic Eye (Subtle)
+    renderers:
+    - {fileID: 6645269271536916580}
+    censorStrength: 0.42
+    heavyRedact: 0.16
+    expandMeters: 0
+    baseHeat: 0.08
+    reactivityMultiplier: 0.75
+  - zoneName: Torso and Housing (Subtle)
+    renderers:
+    - {fileID: 8992573582665740458}
+    - {fileID: 6763226734445916188}
+    - {fileID: 3749260676031732880}
+    censorStrength: 0.36
+    heavyRedact: 0.1
+    expandMeters: 0
+    baseHeat: 0.06
+    reactivityMultiplier: 0.65
+  enemy: {fileID: 3724199743983610756}
+  chaseHeatBoost: 0.65
+  tetherHeatBoost: 0.45
+  weakStackHeatBoost: 0.15
+  spikeBurstHeat: 0.95
+  heatSmoothSpeed: 4.5
+  burstDecaySpeed: 1.9
+  reduceOnDeath: 1
 --- !u!1 &5434615169396576413
 GameObject:
   m_ObjectHideFlags: 0
@@ -35910,6 +35965,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8167193645199269476, guid: 817fcfdd87768c245b24d48fb2fa28af,
         type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
+      objectReference: {fileID: 0}
+    - target: {fileID: -8167193645199269476, guid: 817fcfdd87768c245b24d48fb2fa28af,
+        type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: adc190a0488840549968e5136db5a5cc, type: 2}
@@ -35942,6 +36002,11 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Layer
       value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: -5782753587400974038, guid: 817fcfdd87768c245b24d48fb2fa28af,
+        type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
       objectReference: {fileID: 0}
     - target: {fileID: -5782753587400974038, guid: 817fcfdd87768c245b24d48fb2fa28af,
         type: 3}
@@ -36020,6 +36085,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5074512353664290214, guid: 817fcfdd87768c245b24d48fb2fa28af,
         type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
+      objectReference: {fileID: 0}
+    - target: {fileID: 5074512353664290214, guid: 817fcfdd87768c245b24d48fb2fa28af,
+        type: 3}
       propertyPath: m_UpdateWhenOffscreen
       value: 1
       objectReference: {fileID: 0}
@@ -36045,6 +36115,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8055375518503659740, guid: 817fcfdd87768c245b24d48fb2fa28af,
         type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
+      objectReference: {fileID: 0}
+    - target: {fileID: 8055375518503659740, guid: 817fcfdd87768c245b24d48fb2fa28af,
+        type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: adc190a0488840549968e5136db5a5cc, type: 2}
@@ -36053,6 +36128,11 @@ PrefabInstance:
       propertyPath: 'm_Materials.Array.data[1]'
       value: 
       objectReference: {fileID: 2100000, guid: adc190a0488840549968e5136db5a5cc, type: 2}
+    - target: {fileID: 8846413029250072816, guid: 817fcfdd87768c245b24d48fb2fa28af,
+        type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
+      objectReference: {fileID: 0}
     - target: {fileID: 8846413029250072816, guid: 817fcfdd87768c245b24d48fb2fa28af,
         type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -36072,6 +36152,12 @@ PrefabInstance:
       addedObject: {fileID: 2171941420397010703}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 817fcfdd87768c245b24d48fb2fa28af, type: 3}
+--- !u!23 &621641223854952902 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8846413029250072816, guid: 817fcfdd87768c245b24d48fb2fa28af,
+    type: 3}
+  m_PrefabInstance: {fileID: 8242790879145464118}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &980138422605653279 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 9222914718054003753, guid: 817fcfdd87768c245b24d48fb2fa28af,
@@ -36096,6 +36182,12 @@ Transform:
     type: 3}
   m_PrefabInstance: {fileID: 8242790879145464118}
   m_PrefabAsset: {fileID: 0}
+--- !u!23 &2138708425255844330 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8055375518503659740, guid: 817fcfdd87768c245b24d48fb2fa28af,
+    type: 3}
+  m_PrefabInstance: {fileID: 8242790879145464118}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &2799743752102005228 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6106589424481687770, guid: 817fcfdd87768c245b24d48fb2fa28af,
@@ -36108,9 +36200,21 @@ Transform:
     type: 3}
   m_PrefabInstance: {fileID: 8242790879145464118}
   m_PrefabAsset: {fileID: 0}
+--- !u!137 &3749260676031732880 stripped
+SkinnedMeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5074512353664290214, guid: 817fcfdd87768c245b24d48fb2fa28af,
+    type: 3}
+  m_PrefabInstance: {fileID: 8242790879145464118}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &6195040136812112292 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2854563699051640978, guid: 817fcfdd87768c245b24d48fb2fa28af,
+    type: 3}
+  m_PrefabInstance: {fileID: 8242790879145464118}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &6763226734445916188 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -5782753587400974038, guid: 817fcfdd87768c245b24d48fb2fa28af,
     type: 3}
   m_PrefabInstance: {fileID: 8242790879145464118}
   m_PrefabAsset: {fileID: 0}
@@ -36141,6 +36245,12 @@ Transform:
 --- !u!4 &8498010869869246173 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 817fcfdd87768c245b24d48fb2fa28af,
+    type: 3}
+  m_PrefabInstance: {fileID: 8242790879145464118}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &8992573582665740458 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -8167193645199269476, guid: 817fcfdd87768c245b24d48fb2fa28af,
     type: 3}
   m_PrefabInstance: {fileID: 8242790879145464118}
   m_PrefabAsset: {fileID: 0}

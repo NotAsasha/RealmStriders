@@ -35007,6 +35007,7 @@ GameObject:
   - component: {fileID: 1295580954062969400}
   - component: {fileID: 3756685249072368866}
   - component: {fileID: 5509322158557488764}
+  - component: {fileID: 102246679076461471}
   m_Layer: 7
   m_Name: Walker
   m_TagString: Untagged
@@ -35345,11 +35346,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Player.CaptureTransformationController
   modelRenderers: []
   implosionMaterialTemplate: {fileID: 0}
+  errorGlitchClips:
+  - {fileID: 8300000, guid: 7000a5c96dcdf354bbba4d5c8690a3c9, type: 3}
+  - {fileID: 8300000, guid: 366eddade1c23c046acf0bb07b4ab25a, type: 3}
+  tvOffClip: {fileID: 8300000, guid: 9157b42da9e9bff4d9543587b05b5968, type: 3}
+  boxCloseClip: {fileID: 8300000, guid: efe8891533a76fa4fa203b99def564ef, type: 3}
   vacuumLoop: {fileID: 0}
   implosionPop: {fileID: 0}
-  effectRadius: 1.2
+  effectRadius: 2.6
   vacuumVolume: 0.8
-  energyColor: {r: 0.2, g: 0.85, b: 1, a: 1}
+  energyColor: {r: 1, g: 0.56, b: 0.18, a: 1}
 --- !u!82 &975372406076244528
 AudioSource:
   m_ObjectHideFlags: 0
@@ -35583,6 +35589,44 @@ MonoBehaviour:
   - audioSource: {fileID: 293996750398878133}
     acousticSource: {fileID: 1846185689785565701}
   refreshInterval: 0.1
+--- !u!114 &102246679076461471
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7987846551121879606}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0fad29527137eb49bf6e87808ad75b1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Enemy.EnemyCensorTarget
+  autoIncludeAllRenderers: 0
+  zones:
+  - zoneName: Blind Head (Censored)
+    renderers:
+    - {fileID: 5018693554031782549}
+    censorStrength: 0.92
+    heavyRedact: 0.84
+    expandMeters: 0
+    baseHeat: 0.16
+    reactivityMultiplier: 1.1
+  - zoneName: Limbs and Body (Subtle)
+    renderers:
+    - {fileID: 7050296219721088690}
+    censorStrength: 0.38
+    heavyRedact: 0.12
+    expandMeters: 0
+    baseHeat: 0.06
+    reactivityMultiplier: 0.75
+  enemy: {fileID: 9152198074263507160}
+  chaseHeatBoost: 0.65
+  tetherHeatBoost: 0.45
+  weakStackHeatBoost: 0.15
+  spikeBurstHeat: 0.95
+  heatSmoothSpeed: 4.5
+  burstDecaySpeed: 1.9
+  reduceOnDeath: 1
 --- !u!1001 &2863133876173992724
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -35661,6 +35705,11 @@ PrefabInstance:
       propertyPath: m_Layer
       value: 7
       objectReference: {fileID: 0}
+    - target: {fileID: -2153250426547889791, guid: a265e76054be7b64aaab3a02ec55c196,
+        type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
+      objectReference: {fileID: 0}
     - target: {fileID: -1913925396996544149, guid: a265e76054be7b64aaab3a02ec55c196,
         type: 3}
       propertyPath: m_Layer
@@ -35734,6 +35783,11 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Layer
       value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 5074512353664290214, guid: a265e76054be7b64aaab3a02ec55c196,
+        type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
       objectReference: {fileID: 0}
     - target: {fileID: 5074512353664290214, guid: a265e76054be7b64aaab3a02ec55c196,
         type: 3}
@@ -35877,6 +35931,12 @@ Transform:
     type: 3}
   m_PrefabInstance: {fileID: 2863133876173992724}
   m_PrefabAsset: {fileID: 0}
+--- !u!23 &5018693554031782549 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -2153250426547889791, guid: a265e76054be7b64aaab3a02ec55c196,
+    type: 3}
+  m_PrefabInstance: {fileID: 2863133876173992724}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &5508286649157986336 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7767223447606418228, guid: a265e76054be7b64aaab3a02ec55c196,
@@ -35892,6 +35952,12 @@ Transform:
 --- !u!4 &6564232415820378546 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8981078763558077094, guid: a265e76054be7b64aaab3a02ec55c196,
+    type: 3}
+  m_PrefabInstance: {fileID: 2863133876173992724}
+  m_PrefabAsset: {fileID: 0}
+--- !u!137 &7050296219721088690 stripped
+SkinnedMeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5074512353664290214, guid: a265e76054be7b64aaab3a02ec55c196,
     type: 3}
   m_PrefabInstance: {fileID: 2863133876173992724}
   m_PrefabAsset: {fileID: 0}

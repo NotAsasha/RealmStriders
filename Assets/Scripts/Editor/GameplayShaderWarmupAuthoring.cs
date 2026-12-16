@@ -48,6 +48,8 @@ namespace Game.Rendering.Editor
                 Add(generated, "Assets/Base/SellPoint/CRTShutdownScreen.shader", PassType.Normal);
                 Add(generated, "Assets/Shaders/ScreenShatter.shader", PassType.Normal);
                 Add(generated, "Assets/Shaders/PainterlyFullscreen.shader", PassType.Normal);
+                Add(generated, "Assets/Shaders/EnemyCensorMask.shader", PassType.Normal);
+                Add(generated, "Assets/Shaders/GrungeHorrorCamera.shader", PassType.Normal);
 
                 const string fogPath = "Assets/Shaders/VolumetricFox.shader";
                 Add(generated, fogPath, PassType.Normal);

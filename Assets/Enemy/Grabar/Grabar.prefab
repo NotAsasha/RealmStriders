@@ -34350,6 +34350,7 @@ GameObject:
   - component: {fileID: 5384637944660122631}
   - component: {fileID: 1782882521997933142}
   - component: {fileID: 6112172137306013340}
+  - component: {fileID: 8428991561702533677}
   m_Layer: 7
   m_Name: Grabar
   m_TagString: Untagged
@@ -34420,7 +34421,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  GlobalObjectIdHash: 3248624841
+  GlobalObjectIdHash: 3317558451
   InScenePlacedSourceGlobalObjectIdHash: 0
   DeferredDespawnTick: 0
   Ownership: 1
@@ -34535,6 +34536,11 @@ MonoBehaviour:
   captureSequenceDuration: 0.85
   captureLift: 1.1
   captureTransformation: {fileID: 7623451754018295720}
+  captureDecayGracePeriod: 1
+  captureDecayPerSecond: 0.2
+  assistSurgeAmount: 0.18
+  assistSurgeCooldown: 2.5
+  cooperativeSynergyBonusPerExtraCapturer: 0.35
   statusVisuals: {fileID: 0}
   shockAudioSource: {fileID: 3947797736777433675}
   shockAudioClip: {fileID: 8300000, guid: 17f59cf469750bf4590518a6e5ea73aa, type: 3}
@@ -34557,6 +34563,13 @@ MonoBehaviour:
   fleeDistance: 12
   fleeDirectionSamples: 5
   navMeshSampleDistance: 4
+  struggleThreshold1: 0.35
+  struggleThreshold2: 0.7
+  struggleAlertRadius: 22
+  struggleBurstDuration: 0.85
+  struggleSpeedBoost: 1.25
+  tetherStrongSpeedMultiplier: 0.82
+  tetherWeakSpeedMultiplier: 0.45
   stepSoundCooldown: 0.2
   chaseStepSoundCooldown: 0.15
   stepSoundRadius: 25
@@ -34836,10 +34849,14 @@ MonoBehaviour:
   - {fileID: 1539404606022831894}
   - {fileID: 5948058722260903216}
   - {fileID: 8812419080963723892}
-  implosionMaterialTemplate: {fileID: 2100000, guid: 698883ec95c8dcc48984f516a86de42c,
-    type: 2}
-  vacuumLoop: {fileID: 8300000, guid: accc014927a8edb42b182f2167ec0736, type: 3}
-  implosionPop: {fileID: 8300000, guid: 7f4dc8c1301992642b1a31ac4f235213, type: 3}
+  implosionMaterialTemplate: {fileID: 0}
+  errorGlitchClips:
+  - {fileID: 8300000, guid: 7000a5c96dcdf354bbba4d5c8690a3c9, type: 3}
+  - {fileID: 8300000, guid: 366eddade1c23c046acf0bb07b4ab25a, type: 3}
+  tvOffClip: {fileID: 8300000, guid: 9157b42da9e9bff4d9543587b05b5968, type: 3}
+  boxCloseClip: {fileID: 8300000, guid: efe8891533a76fa4fa203b99def564ef, type: 3}
+  vacuumLoop: {fileID: 0}
+  implosionPop: {fileID: 0}
   effectRadius: 3
   vacuumVolume: 2
   energyColor: {r: 1, g: 0.19999999, b: 0.23132361, a: 1}
@@ -34979,6 +34996,47 @@ MonoBehaviour:
   applyHRTFToPathing: 1
   pathingMixLevel: 0.8
   normalizePathingEQ: 0
+--- !u!114 &8428991561702533677
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5629089953353955407}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0fad29527137eb49bf6e87808ad75b1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Enemy.EnemyCensorTarget
+  autoIncludeAllRenderers: 0
+  zones:
+  - zoneName: Body Grunge (PS1/PS2)
+    renderers:
+    - {fileID: 5948058722260903216}
+    - {fileID: 3160790205134760128}
+    - {fileID: 579691544598164716}
+    - {fileID: 1539404606022831894}
+    censorStrength: 0.45
+    heavyRedact: 0.12
+    expandMeters: 0
+    baseHeat: 0.08
+    reactivityMultiplier: 0.75
+  - zoneName: Stalking Eye (Cognitohazard)
+    renderers:
+    - {fileID: 8812419080963723892}
+    censorStrength: 0.88
+    heavyRedact: 0.78
+    expandMeters: 0
+    baseHeat: 0.14
+    reactivityMultiplier: 1
+  enemy: {fileID: 7490328760025007987}
+  chaseHeatBoost: 0.65
+  tetherHeatBoost: 0.45
+  weakStackHeatBoost: 0.15
+  spikeBurstHeat: 0.95
+  heatSmoothSpeed: 4.5
+  burstDecaySpeed: 1.9
+  reduceOnDeath: 1
 --- !u!1 &6795019483009206104
 GameObject:
   m_ObjectHideFlags: 0
@@ -35433,6 +35491,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -2952564626234451534, guid: 4151dea3afcc94c44a26a9105b279364,
         type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
+      objectReference: {fileID: 0}
+    - target: {fileID: -2952564626234451534, guid: 4151dea3afcc94c44a26a9105b279364,
+        type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: dca68838f31bb43288c8d9f3293e0b91, type: 2}
@@ -35521,6 +35584,11 @@ PrefabInstance:
       propertyPath: m_Layer
       value: 7
       objectReference: {fileID: 0}
+    - target: {fileID: 474852247999193862, guid: 4151dea3afcc94c44a26a9105b279364,
+        type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
+      objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 4151dea3afcc94c44a26a9105b279364,
         type: 3}
       propertyPath: m_Name
@@ -35580,6 +35648,11 @@ PrefabInstance:
         type: 3}
       propertyPath: m_LocalPosition.z
       value: -0.044
+      objectReference: {fileID: 0}
+    - target: {fileID: 3337374068674942018, guid: 4151dea3afcc94c44a26a9105b279364,
+        type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
       objectReference: {fileID: 0}
     - target: {fileID: 4285116608027989122, guid: 4151dea3afcc94c44a26a9105b279364,
         type: 3}
@@ -35678,6 +35751,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7603786706384944740, guid: 4151dea3afcc94c44a26a9105b279364,
         type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
+      objectReference: {fileID: 0}
+    - target: {fileID: 7603786706384944740, guid: 4151dea3afcc94c44a26a9105b279364,
+        type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: dca68838f31bb43288c8d9f3293e0b91, type: 2}
@@ -35700,6 +35778,11 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Layer
       value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 8417361359673230750, guid: 4151dea3afcc94c44a26a9105b279364,
+        type: 3}
+      propertyPath: m_RenderingLayerMask
+      value: 513
       objectReference: {fileID: 0}
     - target: {fileID: 8417361359673230750, guid: 4151dea3afcc94c44a26a9105b279364,
         type: 3}
