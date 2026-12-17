@@ -1,7 +1,20 @@
-﻿<Solution>
-  <Project Path="Assembly-CSharp.csproj" />
-  <Project Path="Assembly-CSharp-Editor.csproj" />
-  <Project Path="SteamAudioUnityEditor.csproj" />
-  <Project Path="SteamAudioUnity.csproj" />
-  <Project Path="Facepunch Transport for Netcode for GameObjects.csproj" />
+<Solution>
+  <Configurations>
+    <BuildType Name="Analysis" />
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <BuildType Name="StandaloneWindows64+Analysis" />
+    <BuildType Name="StandaloneWindows64+Checked" />
+    <BuildType Name="StandaloneWindows64+Debug" />
+    <BuildType Name="StandaloneWindows64+Instrumented" />
+    <BuildType Name="StandaloneWindows64+Release" />
+    <BuildType Name="StandaloneWindows64+Tests" />
+  </Configurations>
+  <Folder Name="/Packages/">
+    <Project Path="Packages/com.unity.render-pipelines.universal-config/Runtime/Unity.RenderPipelines.Universal.Config.Runtime.gen.csproj" />
+  </Folder>
+  <Project Path="Assets/Assembly-CSharp.gen.csproj" />
+  <Project Path="Assets/Plugins/Facepunch/Facepunch Transport for Netcode for GameObjects.gen.csproj" />
+  <Project Path="Assets/Plugins/SteamAudio/SteamAudioUnity.gen.csproj" />
+  <Project Path="Main.EntryPoint.csproj" />
 </Solution>

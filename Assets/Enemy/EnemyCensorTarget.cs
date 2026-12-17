@@ -80,7 +80,7 @@ namespace Enemy
                 enemy = GetComponent<Enemy>();
 
             sharedPropertyBlock ??= new MaterialPropertyBlock();
-            objectSeed = Mathf.Abs(GetInstanceID() * 0.6180339f) % 1f;
+            objectSeed = Mathf.Abs(GetEntityId().GetHashCode() * 0.6180339f) % 1f;
 
             SubscribeEnemyEvents();
             EnemyCensorRegistry.Register(this);

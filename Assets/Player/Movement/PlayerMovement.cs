@@ -46,7 +46,7 @@ namespace Player.Movement
 
         public Camera playerCamera;
 
-        public Controls controls;
+        [NonSerialized] public Controls controls;
         public bool isPaused;
         public bool isInInteraction;
         public Action<bool> onInteractionStateChanged;

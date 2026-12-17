@@ -12,15 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4881f9a2c4d568047b316028d20a8dca, type: 3}
   m_Name: Lobby Baking Set
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.ProbeVolumeBakingSet
-  m_SceneBakeData:
-    m_Keys:
-    - a1a953b5a26dc2e4c8f9fcfb63a01673
-    m_Values:
-    - hasProbeVolume: 1
-      bakeScene: 1
-      bounds:
-        m_Center: {x: 0, y: -121.5, z: 0}
-        m_Extent: {x: 243, y: 121.5, z: 243}
   singleSceneMode: 1
   dialogNoProbeVolumeInSetShown: 1
   settings:
@@ -40,13 +31,14 @@ MonoBehaviour:
       collisionMask:
         serializedVersion: 2
         m_Bits: 4294967291
-  m_SceneGUIDs:
+  m_ScenesInBakingSet:
   - a1a953b5a26dc2e4c8f9fcfb63a01673
+  m_SceneGUIDs: []
   obsoleteScenesToNotBake: []
   m_LightingScenarios:
   - Default
   cellDescs:
-    m_Keys: 00000000060000000100000007000000
+    m_Keys: 00000000060000000100000007000000i
     m_Values:
     - position: {x: -1, y: -1, z: -1}
       index: 0
@@ -728,15 +720,16 @@ MonoBehaviour:
         maxBrickPosPlusOne: {x: 28, y: 28, z: 28}
         hasMinMax: 1
         hasOnlyBiggerBricks: 1
-  m_SerializedPerSceneCellList:
-  - sceneGUID: a1a953b5a26dc2e4c8f9fcfb63a01673
-    cellList: 00000000060000000100000007000000
+  m_PerSceneCellData:
+  - key: a1a953b5a26dc2e4c8f9fcfb63a01673
+    value: 00000000060000000100000007000000i
+  m_SerializedPerSceneCellList: []
   cellSharedDataAsset:
     m_AssetGUID: 54b09bcdef97f304b869e7d69d36afa8
     m_StreamableAssetPath: APVStreamingAssets\a25ef27146f9d554b90e80c98d4de6e8\54b09bcdef97f304b869e7d69d36afa8.bytes
     m_ElementSize: 8192
     m_StreamableCellDescs:
-      m_Keys: 00000000060000000100000007000000
+      m_Keys: 00000000060000000100000007000000i
       m_Values:
       - offset: 0
         elementCount: 1
@@ -757,7 +750,7 @@ MonoBehaviour:
         m_StreamableAssetPath: APVStreamingAssets\a25ef27146f9d554b90e80c98d4de6e8\45cf5423e2c2c874eadd6508e0ee4b1f.bytes
         m_ElementSize: 131072
         m_StreamableCellDescs:
-          m_Keys: 00000000060000000100000007000000
+          m_Keys: 00000000060000000100000007000000i
           m_Values:
           - offset: 0
             elementCount: 1
@@ -773,7 +766,7 @@ MonoBehaviour:
         m_StreamableAssetPath: APVStreamingAssets\a25ef27146f9d554b90e80c98d4de6e8\ad835292a88a93a42862ea2c4d35cca0.bytes
         m_ElementSize: 131072
         m_StreamableCellDescs:
-          m_Keys: 00000000060000000100000007000000
+          m_Keys: 00000000060000000100000007000000i
           m_Values:
           - offset: 0
             elementCount: 1
@@ -789,7 +782,7 @@ MonoBehaviour:
         m_StreamableAssetPath: APVStreamingAssets\a25ef27146f9d554b90e80c98d4de6e8\ff16726b573e29d4c921d80f1a912a96.bytes
         m_ElementSize: 0
         m_StreamableCellDescs:
-          m_Keys: 00000000060000000100000007000000
+          m_Keys: 00000000060000000100000007000000i
           m_Values:
           - offset: 0
             elementCount: 1
@@ -805,7 +798,7 @@ MonoBehaviour:
     m_StreamableAssetPath: APVStreamingAssets\a25ef27146f9d554b90e80c98d4de6e8\c7dfab99c0594a64a905b0328be03544.bytes
     m_ElementSize: 16
     m_StreamableCellDescs:
-      m_Keys: 00000000060000000100000007000000
+      m_Keys: 00000000060000000100000007000000i
       m_Values:
       - offset: 0
         elementCount: 68
@@ -821,7 +814,7 @@ MonoBehaviour:
     m_StreamableAssetPath: APVStreamingAssets\a25ef27146f9d554b90e80c98d4de6e8\5d36f770f4ccea24cbe01474b1c01aba.bytes
     m_ElementSize: 262144
     m_StreamableCellDescs:
-      m_Keys: 00000000060000000100000007000000
+      m_Keys: 00000000060000000100000007000000i
       m_Values:
       - offset: 0
         elementCount: 1
@@ -866,7 +859,7 @@ MonoBehaviour:
   supportOffsetsChunkSize: 98304
   supportDataChunkSize: 262144
   lightingScenario: Default
-  version: 2
+  version: 3
   freezePlacement: 0
   probeOffset: {x: 0, y: 0, z: 0}
   simplificationLevels: 4
@@ -883,3 +876,20 @@ MonoBehaviour:
   skyOcclusionShadingDirection: 0
   useRenderingLayers: 0
   renderingLayerMasks: []
+  m_SceneBakeDataMap:
+  - key: a1a953b5a26dc2e4c8f9fcfb63a01673
+    value:
+      hasProbeVolume: 1
+      bakeScene: 1
+      bounds:
+        m_Center: {x: 0, y: -121.5, z: 0}
+        m_Extent: {x: 243, y: 121.5, z: 243}
+  m_SceneBakeData:
+    m_Keys:
+    - a1a953b5a26dc2e4c8f9fcfb63a01673
+    m_Values:
+    - hasProbeVolume: 1
+      bakeScene: 1
+      bounds:
+        m_Center: {x: 0, y: -121.5, z: 0}
+        m_Extent: {x: 243, y: 121.5, z: 243}

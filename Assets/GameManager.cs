@@ -912,7 +912,7 @@ public class GameManager : NetworkBehaviour
         {
             if (item != null
                 && item.IsSpawned
-                && item.IsSceneObject == true
+                && item.InScenePlaced == true
                 && item.gameObject.scene == missionScene
                 && IsWithinBaseRange(item.transform.position))
             {
@@ -929,7 +929,6 @@ public class GameManager : NetworkBehaviour
                 : default;
 
             item.TryRemoveParent();
-            item.SetSceneObjectStatus(false);
             item.DestroyWithScene = false;
             SceneManager.MoveGameObjectToScene(item.gameObject, baseScene);
 
@@ -955,7 +954,6 @@ public class GameManager : NetworkBehaviour
         }
 
         item.TryRemoveParent();
-        item.SetSceneObjectStatus(false);
         item.DestroyWithScene = false;
 
         Scene baseScene = SceneManager.GetSceneByName("Lobby");

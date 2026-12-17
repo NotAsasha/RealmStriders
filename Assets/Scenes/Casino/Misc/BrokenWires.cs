@@ -19,7 +19,7 @@ public class BrokenWires : NetworkBehaviour, ICollidable
     private bool isReadyLocal = true;
     public bool IsReady => IsSpawned ? isReady.Value : isReadyLocal;
 
-    private bool HasAuthority => NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening || NetworkManager.Singleton.IsServer;
+    private new bool HasAuthority => NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening || NetworkManager.Singleton.IsServer;
 
     private void Awake()
     {

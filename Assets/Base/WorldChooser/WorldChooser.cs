@@ -303,7 +303,7 @@ namespace Base.WorldChooser
 
             if (activeCapturedSubtext != null)
             {
-                activeCapturedSubtext.SetText("CAPTURED: {0} / {1}", captured, totalEnemies);
+                activeCapturedSubtext.SetText("CAPTURED: {0} / {1}", (float)captured, (float)totalEnemies);
             }
 
             if (activeDangerValueText != null)
@@ -327,7 +327,7 @@ namespace Base.WorldChooser
 
             if (activeSquadValueText != null)
             {
-                activeSquadValueText.SetText("{0} / {1}", alivePlayers, totalPlayers);
+                activeSquadValueText.SetText("{0} / {1}", (float)alivePlayers, (float)totalPlayers);
                 if (totalPlayers > 0 && alivePlayers == totalPlayers)
                 {
                     activeSquadValueText.color = StatusSafeColor;
@@ -409,7 +409,7 @@ namespace Base.WorldChooser
                 {
                     int mins = remaining / 60;
                     int secs = remaining % 60;
-                    portalTimerText.SetText("{0:00}:{1:00}", mins, secs);
+                    portalTimerText.SetText("{0:00}:{1:00}", (float)mins, (float)secs);
                 }
 
                 if (isCritical)

@@ -15,7 +15,7 @@ Material:
   - _EMISSION
   - _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
   m_InvalidKeywords: []
-  m_LightmapFlags: 2
+  m_LightmapFlags: 10
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
@@ -29,13 +29,14 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
+    - _EmissionIntensity: 0.101321176
     - _Metallic: 0
     - _ReceiveShadows: 1
     - _SmoothnessTextureChannel: 1
     m_Colors:
     - _BaseColor: {r: 0.740566, g: 0.84243804, b: 1, a: 1}
     - _Color: {r: 0.74056596, g: 0.84243804, b: 1, a: 1}
-    - _EmissionColor: {r: 0, g: 0.35501873, b: 0.990566, a: 1}
+    - _EmissionColor: {r: 0, g: 0.113005966, b: 0.31530693, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &6346561850706793417
@@ -50,4 +51,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  version: 10
+  version: 12

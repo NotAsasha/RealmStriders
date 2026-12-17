@@ -57,7 +57,7 @@ namespace Base.Crafting
                 return false;
 
             // Scene objects have instance hashes; the save registry identifies their prefab.
-            if (networkObject.IsSceneObject == true)
+            if (networkObject.InScenePlaced == true)
             {
                 NetworkSaveables database = NetworkItemsHandler.Instance != null
                     ? NetworkItemsHandler.Instance.database

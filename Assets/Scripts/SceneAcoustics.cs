@@ -12,7 +12,7 @@ namespace Game.Audio
     public sealed class SceneAcoustics : MonoBehaviour
     {
         [SerializeField] private SteamAudioProbeBatch probeBatch;
-        private static readonly Dictionary<int, SceneAcoustics> Environments = new Dictionary<int, SceneAcoustics>();
+        private static readonly Dictionary<ulong, SceneAcoustics> Environments = new Dictionary<ulong, SceneAcoustics>();
         public static event Action Changed;
         public SteamAudioProbeBatch ProbeBatch => probeBatch;
 
@@ -26,22 +26,22 @@ namespace Game.Audio
         private void OnEnable()
         {
             if (probeBatch == null) return;
-            Environments[gameObject.scene.handle] = this;
+            Environments[gameObject.scene.handle.GetRawData()] = this;
             Changed?.Invoke();
         }
 
         private void OnDisable()
         {
-            if (Environments.TryGetValue(gameObject.scene.handle, out SceneAcoustics current) && current == this)
+            if (Environments.TryGetValue(gameObject.scene.handle.GetRawData(), out SceneAcoustics current) && current == this)
             {
-                Environments.Remove(gameObject.scene.handle);
+                Environments.Remove(gameObject.scene.handle.GetRawData());
                 Changed?.Invoke();
             }
         }
 
         public static bool TryGet(Scene scene, out SceneAcoustics environment)
         {
-            return Environments.TryGetValue(scene.handle, out environment);
+            return Environments.TryGetValue(scene.handle.GetRawData(), out environment);
         }
 
         public static bool TryGetAtPosition(Scene preferredScene, Vector3 position, out SceneAcoustics environment)

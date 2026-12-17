@@ -91,12 +91,7 @@ namespace Assets.Player.UI
             FullScreenMode.ExclusiveFullScreen
         };
         private static readonly string[] FullScreenModeLabels = { "Borderless", "Windowed", "Fullscreen" };
-        private static readonly ShadowQuality[] ShadowQualities =
-        {
-            ShadowQuality.Disable,
-            ShadowQuality.HardOnly,
-            ShadowQuality.All
-        };
+        private static readonly int[] ShadowQualities = { 0, 1, 2 };
         private static readonly string[] ShadowQualityLabels = { "Disabled", "Hard Only", "All" };
 
         private void Start()
@@ -247,7 +242,7 @@ namespace Assets.Player.UI
             vSyncToggle?.SetIsOnWithoutNotify(settingsFile.save.vSync);
             frameRateDropdown?.SetValueWithoutNotify(FindIndex(FrameRates, settingsFile.save.frameRate));
             shadowQualityDropdown?.SetValueWithoutNotify(
-                FindIndex(ShadowQualities, (ShadowQuality)settingsFile.save.shadowQuality));
+                FindIndex(ShadowQualities, settingsFile.save.shadowQuality));
         }
 
         public void UpdateMouseSensitivity()
@@ -305,7 +300,7 @@ namespace Assets.Player.UI
             if (settingsFile == null) return;
             if (!IsValidIndex(value, ShadowQualities.Length)) return;
 
-            settingsFile.save.shadowQuality = (int)ShadowQualities[value];
+            settingsFile.save.shadowQuality = ShadowQualities[value];
         }
 
         public void RestoreDefaults()

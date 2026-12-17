@@ -1,5 +1,4 @@
 using Player.Equipment;
-using Unity.VisualScripting;
 using UnityEngine;
 
 public interface IMovable

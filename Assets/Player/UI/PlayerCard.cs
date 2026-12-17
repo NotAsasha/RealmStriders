@@ -1,3 +1,4 @@
+using System;
 using Player.Network;
 using Steam;
 using Steamworks;
@@ -13,8 +14,8 @@ namespace Player.UI
     {
         public TMP_Text playerName;
         public RawImage playerImage;
-        public SteamPlayer linkedPlayer;
-        public Lobby currentLobby;
+        [NonSerialized] public SteamPlayer linkedPlayer;
+        [NonSerialized] public Lobby currentLobby;
 
         [SerializeField] private Slider volumeSlider;
         [SerializeField] private GameObject volumeSliderContainer;

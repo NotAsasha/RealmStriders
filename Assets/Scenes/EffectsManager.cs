@@ -1,9 +1,8 @@
-﻿using Player;
+using Player;
 using Player.Movement;
 using Portals;
 using System;
 using System.Collections;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Random = UnityEngine.Random;

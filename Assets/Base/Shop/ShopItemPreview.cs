@@ -83,8 +83,6 @@ namespace Base.Shop
             previewCamera.orthographicSize = 1.35f;
             previewCamera.nearClipPlane = .1f;
             previewCamera.farClipPlane = 10f;
-            previewCamera.depth = -100f;
-            previewCamera.allowHDR = false;
             var data = cameraObject.AddComponent<UniversalAdditionalCameraData>();
             data.renderPostProcessing = false;
             data.renderShadows = false;

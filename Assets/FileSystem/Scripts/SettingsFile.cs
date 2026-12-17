@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace FileSystem.Scripts
 {
@@ -22,6 +25,7 @@ namespace FileSystem.Scripts
     public class SettingsFile : GameFile
     {
         private const int CurrentSettingsFormatVersion = 1;
+        private static readonly Dictionary<UniversalRenderPipelineAsset, float> DefaultShadowDistances = new();
         private JObject loadedSettings;
 
         public static event Action OnSettingsChanged;
@@ -64,7 +68,7 @@ namespace FileSystem.Scripts
                 (loaded.resolutionWidth == 0) != (loaded.resolutionHeight == 0) || loaded.refreshRate < 0 ||
                 loaded.frameRate < -1 || loaded.frameRate == 0 ||
                 !Enum.IsDefined(typeof(FullScreenMode), loaded.fullScreenMode) ||
-                !Enum.IsDefined(typeof(ShadowQuality), loaded.shadowQuality) ||
+                loaded.shadowQuality < 0 || loaded.shadowQuality > 2 ||
                 !Enum.IsDefined(typeof(VoiceMode), loaded.voiceMode) ||
                 !Enum.IsDefined(typeof(CrouchMode), loaded.crouchMode))
             {
@@ -102,7 +106,22 @@ namespace FileSystem.Scripts
                 save.qualityLevel != QualitySettings.GetQualityLevel())
                 QualitySettings.SetQualityLevel(save.qualityLevel, true);
 
-            QualitySettings.shadows = (ShadowQuality)Mathf.Clamp(save.shadowQuality, 0, 2);
+            int shadowMode = Mathf.Clamp(save.shadowQuality, 0, 2);
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urpAsset)
+            {
+                if (!DefaultShadowDistances.TryGetValue(urpAsset, out float defaultDistance))
+                {
+                    defaultDistance = urpAsset.shadowDistance > 0f ? urpAsset.shadowDistance : 50f;
+                    DefaultShadowDistances[urpAsset] = defaultDistance;
+                }
+
+                urpAsset.shadowDistance = shadowMode switch
+                {
+                    0 => 0f,
+                    1 => defaultDistance * 0.5f,
+                    _ => defaultDistance
+                };
+            }
             QualitySettings.vSyncCount = save.vSync ? 1 : 0;
             Application.targetFrameRate = save.vSync ? -1 : save.frameRate;
 
@@ -133,7 +152,7 @@ namespace FileSystem.Scripts
         public int fullScreenMode = (int)FullScreenMode.FullScreenWindow;
         public bool vSync;
         public int frameRate = 144;
-        public int shadowQuality = (int)ShadowQuality.All;
+        public int shadowQuality = 2;
         public VoiceMode voiceMode = VoiceMode.ButtonHold;
         public CrouchMode crouchMode = CrouchMode.Hold;
     }

@@ -257,7 +257,7 @@ namespace Player.Equipment.Dosimeter
                 {
                     int mins = remaining / 60;
                     int secs = remaining % 60;
-                    danger.SetText("{0:00}:{1:00}", mins, secs);
+                    danger.SetText("{0:00}:{1:00}", (float)mins, (float)secs);
                 }
             }
 
