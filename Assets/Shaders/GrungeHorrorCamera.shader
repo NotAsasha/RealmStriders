@@ -77,10 +77,11 @@ Shader "Game/Post Processing/Grunge Horror Camera"
             #pragma target 3.5
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
             TEXTURE2D_X(_EnemyCensorMaskTex);
+            TEXTURE2D_X_FLOAT(_EnemySceneDepthTex);
+            float4 _EnemyDepthScaleBias;
 
             float _ProximityDread;
             float _ProximityHeartbeat;
@@ -232,8 +233,12 @@ Shader "Game/Post Processing/Grunge Horror Camera"
 
                     if (coarseMask.g > 0.60h && coarseMask.b > 0.55h)
                     {
-                        float pixEyeDepth = LinearEyeDepth(SampleSceneDepth(viewportUV), _ZBufferParams);
-                        float probeEyeDepth = LinearEyeDepth(SampleSceneDepth(probeUV), _ZBufferParams);
+                        float2 pixDepthUV = saturate(viewportUV) * _EnemyDepthScaleBias.xy + _EnemyDepthScaleBias.zw;
+                        float2 probeDepthUV = saturate(probeUV) * _EnemyDepthScaleBias.xy + _EnemyDepthScaleBias.zw;
+                        float rawPixDepth = SAMPLE_TEXTURE2D_X_LOD(_EnemySceneDepthTex, sampler_PointClamp, UnityStereoTransformScreenSpaceTex(pixDepthUV), 0).r;
+                        float rawProbeDepth = SAMPLE_TEXTURE2D_X_LOD(_EnemySceneDepthTex, sampler_PointClamp, UnityStereoTransformScreenSpaceTex(probeDepthUV), 0).r;
+                        float pixEyeDepth = LinearEyeDepth(rawPixDepth, _ZBufferParams);
+                        float probeEyeDepth = LinearEyeDepth(rawProbeDepth, _ZBufferParams);
                         if (pixEyeDepth >= probeEyeDepth - 0.04)
                         {
                             mask = coarseMask;

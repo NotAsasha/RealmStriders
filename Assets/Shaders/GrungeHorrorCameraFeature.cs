@@ -44,12 +44,17 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
     [Tooltip("Preview enemy proximity dread in Edit Mode / Scene View (0 = use real enemy distance).")]
     [SerializeField, Range(0f, 1f)] private float editorPreviewDread = 0f;
 
+    private EnemyCensorMaskPass censorMaskPass;
     private UnifiedGrungeHorrorPass horrorPass;
     private float smoothedDread;
     private float lastEvalTime = -1f;
 
     public override void Create()
     {
+        censorMaskPass = new EnemyCensorMaskPass
+        {
+            renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing
+        };
         horrorPass = new UnifiedGrungeHorrorPass
         {
             renderPassEvent = renderPassEvent
@@ -61,7 +66,7 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
 
     public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
     {
-        if (horrorPass == null || passMaterial == null)
+        if (horrorPass == null || censorMaskPass == null || passMaterial == null)
             return;
 
         EnemyCensorRegistry.Configure(censorRenderingLayerIndex);
@@ -85,14 +90,21 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
             return;
 
         float heartbeat = ComputeHeartbeatPulse(dread);
+        uint censorLayerMask = 1u << censorRenderingLayerIndex;
+
+        // Render the 3D censor mask BEFORE post-processing & upscaling so depth testing matches
+        // the pre-upscale scene depth buffer 1:1 under DLSS / FSR / STP.
+        if (hasVisibleCensor)
+        {
+            censorMaskPass.renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing;
+            censorMaskPass.Setup(censorMaskMaterial, censorLayerMask, maskResolutionScale);
+            renderer.EnqueuePass(censorMaskPass);
+        }
 
         horrorPass.renderPassEvent = renderPassEvent;
         horrorPass.Setup(
             passMaterial,
-            censorMaskMaterial,
-            1u << censorRenderingLayerIndex,
             hasVisibleCensor,
-            maskResolutionScale,
             enableCensorEdgeBleed && !liteMode,
             liteMode,
             dread,
@@ -139,7 +151,19 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
         return Mathf.Clamp01(beat1 + beat2);
     }
 
-    private sealed class UnifiedGrungeHorrorPass : ScriptableRenderPass
+    private sealed class EnemyCensorFrameData : ContextItem
+    {
+        public TextureHandle maskTexture;
+        public bool isValid;
+
+        public override void Reset()
+        {
+            maskTexture = default;
+            isValid = false;
+        }
+    }
+
+    private sealed class EnemyCensorMaskPass : ScriptableRenderPass
     {
         private static readonly List<ShaderTagId> ShaderTagIds = new()
         {
@@ -149,9 +173,98 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
             new ShaderTagId("LightweightForward")
         };
 
+        private static readonly int EnemySceneDepthTexId = Shader.PropertyToID("_EnemySceneDepthTex");
+        private static readonly int EnemyDepthScaleBiasId = Shader.PropertyToID("_EnemyDepthScaleBias");
+
+        private Material maskMaterial;
+        private uint censorLayerMask;
+        private float maskScale;
+
+        private sealed class MaskPassData
+        {
+            public RendererListHandle rendererListHandle;
+            public TextureHandle cameraDepthTexture;
+        }
+
+        public EnemyCensorMaskPass()
+        {
+            ConfigureInput(ScriptableRenderPassInput.Depth);
+        }
+
+        public void Setup(Material maskMat, uint layerMask, float resScale)
+        {
+            maskMaterial = maskMat;
+            censorLayerMask = layerMask;
+            maskScale = Mathf.Clamp(resScale, 0.25f, 1f);
+        }
+
+        public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
+        {
+            if (maskMaterial == null || censorLayerMask == 0u)
+                return;
+
+            UniversalResourceData resourceData = frameData.Get<UniversalResourceData>();
+            if (!resourceData.activeColorTexture.IsValid() || !resourceData.cameraDepthTexture.IsValid())
+                return;
+
+            UniversalRenderingData renderingData = frameData.Get<UniversalRenderingData>();
+            UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
+            UniversalLightData lightData = frameData.Get<UniversalLightData>();
+
+            TextureDesc maskDesc = resourceData.activeColorTexture.GetDescriptor(renderGraph);
+            maskDesc.width = Mathf.Max(1, Mathf.RoundToInt(cameraData.scaledWidth * maskScale));
+            maskDesc.height = Mathf.Max(1, Mathf.RoundToInt(cameraData.scaledHeight * maskScale));
+            maskDesc.useDynamicScale = false;
+            maskDesc.useDynamicScaleExplicit = false;
+            maskDesc.format = GraphicsFormat.R8G8B8A8_UNorm;
+            maskDesc.depthBufferBits = 0;
+            maskDesc.msaaSamples = MSAASamples.None;
+            maskDesc.clearBuffer = true;
+            maskDesc.clearColor = Color.clear;
+            maskDesc.name = "EnemyCensorMaskHalfRes";
+            TextureHandle maskTexture = renderGraph.CreateTexture(maskDesc);
+
+            FilteringSettings filteringSettings = new(RenderQueueRange.all, ~0, censorLayerMask);
+            DrawingSettings drawingSettings = RenderingUtils.CreateDrawingSettings(
+                ShaderTagIds, renderingData, cameraData, lightData, SortingCriteria.CommonOpaque);
+            drawingSettings.overrideMaterial = maskMaterial;
+            drawingSettings.overrideMaterialPassIndex = 0;
+
+            RendererListParams rendererListParams = new(renderingData.cullResults, drawingSettings, filteringSettings);
+            RendererListHandle rendererListHandle = renderGraph.CreateRendererList(rendererListParams);
+
+            using (IRasterRenderGraphBuilder builder = renderGraph.AddRasterRenderPass<MaskPassData>("Enemy Censor Mask", out MaskPassData passData))
+            {
+                passData.rendererListHandle = rendererListHandle;
+                passData.cameraDepthTexture = resourceData.cameraDepthTexture;
+
+                builder.UseRendererList(passData.rendererListHandle);
+                builder.UseTexture(passData.cameraDepthTexture, AccessFlags.Read);
+                builder.SetRenderAttachment(maskTexture, 0, AccessFlags.Write);
+                builder.AllowGlobalStateModification(true);
+
+                builder.SetRenderFunc(static (MaskPassData data, RasterGraphContext context) =>
+                {
+                    Vector4 depthScaleBias = ResolveDepthScaleBias(data.cameraDepthTexture);
+                    context.cmd.SetGlobalTexture(EnemySceneDepthTexId, data.cameraDepthTexture);
+                    context.cmd.SetGlobalVector(EnemyDepthScaleBiasId, depthScaleBias);
+                    context.cmd.DrawRendererList(data.rendererListHandle);
+                });
+            }
+
+            EnemyCensorFrameData censorData = frameData.GetOrCreate<EnemyCensorFrameData>();
+            censorData.maskTexture = maskTexture;
+            censorData.isValid = true;
+        }
+    }
+
+    private sealed class UnifiedGrungeHorrorPass : ScriptableRenderPass
+    {
         private static readonly int BlitTextureId = Shader.PropertyToID("_BlitTexture");
         private static readonly int BlitScaleBiasId = Shader.PropertyToID("_BlitScaleBias");
         private static readonly int MaskTextureId = Shader.PropertyToID("_EnemyCensorMaskTex");
+        private static readonly int EnemySceneDepthTexId = Shader.PropertyToID("_EnemySceneDepthTex");
+        private static readonly int EnemyDepthScaleBiasId = Shader.PropertyToID("_EnemyDepthScaleBias");
         private static readonly int ProximityDreadId = Shader.PropertyToID("_ProximityDread");
         private static readonly int ProximityHeartbeatId = Shader.PropertyToID("_ProximityHeartbeat");
         private static readonly int EnemyCensorActiveId = Shader.PropertyToID("_EnemyCensorActive");
@@ -161,20 +274,11 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
         private static readonly MaterialPropertyBlock PropertyBlock = new();
 
         private Material compositeMaterial;
-        private Material maskMaterial;
-        private uint censorLayerMask;
         private bool renderCensorMask;
-        private float maskScale;
         private bool enableEdgeBleed;
         private bool liteMode;
         private float proximityDread;
         private float proximityHeartbeat;
-
-        private sealed class MaskPassData
-        {
-            public RendererListHandle rendererListHandle;
-            public TextureHandle cameraDepthTexture;
-        }
 
         private sealed class CompositePassData
         {
@@ -197,20 +301,14 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
 
         public void Setup(
             Material compMat,
-            Material maskMat,
-            uint layerMask,
             bool hasVisibleCensor,
-            float resScale,
             bool edgeBleed,
             bool isLite,
             float dread,
             float heartbeat)
         {
             compositeMaterial = compMat;
-            maskMaterial = maskMat;
-            censorLayerMask = layerMask;
-            renderCensorMask = hasVisibleCensor && maskMat != null && layerMask != 0u;
-            maskScale = Mathf.Clamp(resScale, 0.25f, 1f);
+            renderCensorMask = hasVisibleCensor;
             enableEdgeBleed = edgeBleed;
             liteMode = isLite;
             proximityDread = dread;
@@ -227,49 +325,17 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
                 return;
 
             TextureHandle sourceColor = resourceData.activeColorTexture;
-            TextureHandle maskTexture = default;
             bool depthValid = resourceData.cameraDepthTexture.IsValid();
-            bool censorActive = renderCensorMask && depthValid;
 
-            if (censorActive)
+            TextureHandle maskTexture = default;
+            bool censorActive = false;
+            if (renderCensorMask && frameData.Contains<EnemyCensorFrameData>())
             {
-                UniversalRenderingData renderingData = frameData.Get<UniversalRenderingData>();
-                UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
-                UniversalLightData lightData = frameData.Get<UniversalLightData>();
-
-                TextureDesc maskDesc = sourceColor.GetDescriptor(renderGraph);
-                maskDesc.width = Mathf.Max(1, Mathf.RoundToInt(maskDesc.width * maskScale));
-                maskDesc.height = Mathf.Max(1, Mathf.RoundToInt(maskDesc.height * maskScale));
-                maskDesc.format = GraphicsFormat.R8G8B8A8_UNorm;
-                maskDesc.depthBufferBits = 0;
-                maskDesc.msaaSamples = MSAASamples.None;
-                maskDesc.clearBuffer = true;
-                maskDesc.clearColor = Color.clear;
-                maskDesc.name = "EnemyCensorMaskHalfRes";
-                maskTexture = renderGraph.CreateTexture(maskDesc);
-
-                FilteringSettings filteringSettings = new(RenderQueueRange.all, ~0, censorLayerMask);
-                DrawingSettings drawingSettings = RenderingUtils.CreateDrawingSettings(
-                    ShaderTagIds, renderingData, cameraData, lightData, SortingCriteria.CommonOpaque);
-                drawingSettings.overrideMaterial = maskMaterial;
-                drawingSettings.overrideMaterialPassIndex = 0;
-
-                RendererListParams rendererListParams = new(renderingData.cullResults, drawingSettings, filteringSettings);
-                RendererListHandle rendererListHandle = renderGraph.CreateRendererList(rendererListParams);
-
-                using (IRasterRenderGraphBuilder builder = renderGraph.AddRasterRenderPass<MaskPassData>("Enemy Censor Mask", out MaskPassData passData))
+                EnemyCensorFrameData censorData = frameData.Get<EnemyCensorFrameData>();
+                if (censorData.isValid && censorData.maskTexture.IsValid())
                 {
-                    passData.rendererListHandle = rendererListHandle;
-                    passData.cameraDepthTexture = resourceData.cameraDepthTexture;
-
-                    builder.UseRendererList(passData.rendererListHandle);
-                    builder.UseTexture(passData.cameraDepthTexture, AccessFlags.Read);
-                    builder.SetRenderAttachment(maskTexture, 0, AccessFlags.Write);
-
-                    builder.SetRenderFunc(static (MaskPassData data, RasterGraphContext context) =>
-                    {
-                        context.cmd.DrawRendererList(data.rendererListHandle);
-                    });
+                    maskTexture = censorData.maskTexture;
+                    censorActive = true;
                 }
             }
 
@@ -310,6 +376,11 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
                         PropertyBlock.SetTexture(MaskTextureId, data.maskTexture);
                     else
                         PropertyBlock.SetTexture(MaskTextureId, Texture2D.blackTexture);
+                    if (data.enableEdgeBleed > 0.5f)
+                    {
+                        PropertyBlock.SetTexture(EnemySceneDepthTexId, data.cameraDepthTexture);
+                        PropertyBlock.SetVector(EnemyDepthScaleBiasId, ResolveDepthScaleBias(data.cameraDepthTexture));
+                    }
                     PropertyBlock.SetFloat(ProximityDreadId, data.proximityDread);
                     PropertyBlock.SetFloat(ProximityHeartbeatId, data.proximityHeartbeat);
                     PropertyBlock.SetFloat(EnemyCensorActiveId, data.enemyCensorActive);
@@ -336,5 +407,17 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
                 resourceData.cameraColor = destColor;
             }
         }
+    }
+
+    private static Vector4 ResolveDepthScaleBias(TextureHandle depthTexture)
+    {
+        RTHandle rth = depthTexture;
+        if (rth != null && rth.useScaling)
+        {
+            Vector4 s = rth.rtHandleProperties.rtHandleScale;
+            return new Vector4(s.x, s.y, 0f, 0f);
+        }
+
+        return new Vector4(1f, 1f, 0f, 0f);
     }
 }

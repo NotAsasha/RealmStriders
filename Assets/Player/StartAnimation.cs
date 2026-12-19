@@ -20,10 +20,5 @@ namespace Player
         {
             yield return new WaitForEndOfFrame();
         }
-
-        void Update()
-        {
-        
-        }
     }
 }

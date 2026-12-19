@@ -21,6 +21,7 @@ namespace Base
         }
 
         private readonly List<PreviewPart> previewParts = new();
+        private readonly List<Material> sharedMaterialsBuffer = new();
         private int previewId = -1;
 
         public override string GetInfo() => storedPrefabID.Value.ToString();
@@ -67,11 +68,12 @@ namespace Base
             {
                 if (filter.sharedMesh == null || !filter.TryGetComponent<MeshRenderer>(out var renderer) ||
                     !renderer.enabled) continue;
-                var materials = renderer.sharedMaterials;
-                int count = Mathf.Min(filter.sharedMesh.subMeshCount, materials.Length);
+                sharedMaterialsBuffer.Clear();
+                renderer.GetSharedMaterials(sharedMaterialsBuffer);
+                int count = Mathf.Min(filter.sharedMesh.subMeshCount, sharedMaterialsBuffer.Count);
                 var parameters = new RenderParams[count];
                 for (int i = 0; i < count; i++)
-                    parameters[i] = new RenderParams(materials[i]) { layer = renderer.gameObject.layer };
+                    parameters[i] = new RenderParams(sharedMaterialsBuffer[i]) { layer = renderer.gameObject.layer };
                 previewParts.Add(new PreviewPart
                 {
                     mesh = filter.sharedMesh,
@@ -79,6 +81,7 @@ namespace Base
                     materials = parameters
                 });
             }
+            sharedMaterialsBuffer.Clear();
         }
 
         protected override void ExecuteItemAction(GameObject player)

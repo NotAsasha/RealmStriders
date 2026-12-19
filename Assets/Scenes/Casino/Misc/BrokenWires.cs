@@ -19,7 +19,7 @@ public class BrokenWires : NetworkBehaviour, ICollidable
     private bool isReadyLocal = true;
     public bool IsReady => IsSpawned ? isReady.Value : isReadyLocal;
 
-    private bool HasAuthority => NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening || NetworkManager.Singleton.IsServer;
+    private bool HasSimulationAuthority => NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening || NetworkManager.Singleton.IsServer;
 
     private void Awake()
     {
@@ -56,7 +56,7 @@ public class BrokenWires : NetworkBehaviour, ICollidable
 
     public void OnColliderEnter(GameObject collider)
     {
-        if (!HasAuthority || !IsReady) return;
+        if (!HasSimulationAuthority || !IsReady) return;
 
         Entity entity = collider.GetComponentInParent<Entity>();
         if (entity == null || entity.isDead.Value) return;

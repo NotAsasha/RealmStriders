@@ -14,8 +14,8 @@ Shader "ProjectPortal/CRTPortalScreen"
     {
         Tags
         {
-            "RenderType" = "Opaque"
-            "Queue" = "Geometry+450"
+            "RenderType" = "Transparent"
+            "Queue" = "Transparent-50"
             "RenderPipeline" = "UniversalPipeline"
         }
 

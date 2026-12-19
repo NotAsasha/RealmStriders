@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -18,6 +19,7 @@ namespace Game.Casino
         [SerializeField, Min(0f)] private float synchronizationDelay = 0.2f;
 
         private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
+        private readonly List<Material> sharedMaterialsBuffer = new();
         private MaterialPropertyBlock emissionBlock;
         private Color normalEmission;
         private float normalIntensity;
@@ -41,15 +43,17 @@ namespace Game.Casino
             hasEmission = false;
             if (emissionRenderer != null)
             {
-                Material[] materials = emissionRenderer.sharedMaterials;
-                if (emissionMaterialIndex >= 0 && emissionMaterialIndex < materials.Length &&
-                    materials[emissionMaterialIndex] != null &&
-                    materials[emissionMaterialIndex].HasProperty(EmissionColor))
+                sharedMaterialsBuffer.Clear();
+                emissionRenderer.GetSharedMaterials(sharedMaterialsBuffer);
+                if (emissionMaterialIndex >= 0 && emissionMaterialIndex < sharedMaterialsBuffer.Count &&
+                    sharedMaterialsBuffer[emissionMaterialIndex] != null &&
+                    sharedMaterialsBuffer[emissionMaterialIndex].HasProperty(EmissionColor))
                 {
                     hasEmission = true;
-                    normalEmission = materials[emissionMaterialIndex].GetColor(EmissionColor);
+                    normalEmission = sharedMaterialsBuffer[emissionMaterialIndex].GetColor(EmissionColor);
                     emissionBlock = new MaterialPropertyBlock();
                 }
+                sharedMaterialsBuffer.Clear();
             }
             if (IsServer)
             {

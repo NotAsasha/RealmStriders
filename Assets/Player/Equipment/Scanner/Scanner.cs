@@ -2,7 +2,6 @@ using Enemy;
 using TMPro;
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.Rendering.PostProcessing;
 using UnityEngine.UI;
 
 namespace Player.Equipment.Scanner
@@ -27,7 +26,7 @@ namespace Player.Equipment.Scanner
 
         [SerializeField] AudioClip toggleSound;
         [SerializeField] AudioClip scanSound;
-        [SerializeField] [MinMax(0f, 1f)] float pitchDiff = 0.2f;
+        [SerializeField, Range(0f, 1f)] float pitchDiff = 0.2f;
 
         NetworkVariable<bool> isOn = new(false, 0, 0);
 

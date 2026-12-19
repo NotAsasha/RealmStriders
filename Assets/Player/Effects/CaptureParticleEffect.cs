@@ -29,7 +29,6 @@ namespace Player
         [SerializeField, Min(1)] private int maxParticles = 48;
         [SerializeField, Min(0f)] private float emissionRate = 55f;
         [SerializeField, Min(0.01f)] private float lifetime = 0.50f;
-        [SerializeField, Min(0.01f)] private float startSize = 0.045f;
         [SerializeField] private float inwardSpeed = 3.2f;
         [SerializeField] private float velocityStretch = 0.32f;
 

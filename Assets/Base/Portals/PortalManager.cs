@@ -25,6 +25,8 @@ namespace Portals
         [Header("Cameras & Materials")]
         [SerializeField] private Camera cameraA;
         [SerializeField] private Camera cameraB;
+        [Tooltip("URP Renderer index dedicated to portal cameras (Forward+ without SSAO/fullscreen post passes).")]
+        [SerializeField] private int portalRendererIndex = 2;
 
         [SerializeField] private Material cameraMatA;
         [SerializeField] private Material cameraMatB;
@@ -56,16 +58,16 @@ namespace Portals
 
         [SerializeField] private PortalQualityConfig balancedConfig = new()
         {
-            resolutionScale = 0.75f,
-            enableShadows = false,
-            enablePostProcessing = false,
+            resolutionScale = 0.8f,
+            enableShadows = true,
+            enablePostProcessing = true,
             maxRenderDistance = 45f,
             throttleFarDistance = false
         };
 
         [SerializeField] private PortalQualityConfig highFidelityConfig = new()
         {
-            resolutionScale = 0.75f,
+            resolutionScale = 1.0f,
             enableShadows = true,
             enablePostProcessing = true,
             maxRenderDistance = 60f,
@@ -266,8 +268,13 @@ namespace Portals
 
             if (cam.TryGetComponent<UniversalAdditionalCameraData>(out var uacd))
             {
+                // Use the dedicated portal renderer (no SSAO so oblique near-clip never darkens
+                // the portal view, and no duplicate fullscreen painterly/CRT/volumetric passes).
+                if (portalRendererIndex >= 0)
+                    uacd.SetRenderer(portalRendererIndex);
                 uacd.renderShadows = config.enableShadows;
                 uacd.renderPostProcessing = config.enablePostProcessing;
+                uacd.volumeLayerMask = ~0;
             }
 
             if (cam.TryGetComponent<PortalCamera>(out var portalCam))

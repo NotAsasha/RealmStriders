@@ -13,8 +13,8 @@ namespace Player.UI
     {
         public TMP_Text playerName;
         public RawImage playerImage;
-        public SteamPlayer linkedPlayer;
-        public Lobby currentLobby;
+        [System.NonSerialized] public SteamPlayer linkedPlayer;
+        [System.NonSerialized] public Lobby currentLobby;
 
         [SerializeField] private Slider volumeSlider;
         [SerializeField] private GameObject volumeSliderContainer;

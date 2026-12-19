@@ -172,7 +172,7 @@ namespace Base.Shop
                 }
             }
 
-            var blowers = FindObjectsByType<Player.Equipment.LeafBlower.LeafBlower>(FindObjectsSortMode.None);
+            var blowers = FindObjectsByType<Player.Equipment.LeafBlower.LeafBlower>();
             foreach (var blower in blowers)
             {
                 if (blower != null && blower.NetworkObject != null && blower.NetworkObject.IsSpawned)

@@ -46,7 +46,7 @@ namespace Player.Movement
 
         public Camera playerCamera;
 
-        public Controls controls;
+        [NonSerialized] public Controls controls;
         public bool isPaused;
         public bool isInInteraction;
         public Action<bool> onInteractionStateChanged;
@@ -486,7 +486,7 @@ namespace Player.Movement
             //insta death
             if (speedAtImpact >= instantKillSpeed)
             {
-                Debug.Log($"---Player: Died of fall damage (Speed: {speedAtImpact})");
+                Debug.Log($"---Player: Died of fall damage (Speed: {speedAtImpact.ToString()})");
 
                 human.TakeDamageRpc(100f);
                 return;
@@ -500,7 +500,7 @@ namespace Player.Movement
 
             if (damageToTake > 0)
             {
-                Debug.Log($"---Player: Took {damageToTake} fall damage! (Speed: {speedAtImpact})");
+                Debug.Log($"---Player: Took {damageToTake.ToString()} fall damage! (Speed: {speedAtImpact.ToString()})");
 
                 human.TakeDamageRpc(damageToTake);
             }

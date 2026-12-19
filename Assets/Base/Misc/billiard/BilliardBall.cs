@@ -19,8 +19,6 @@ namespace Base.Billiard
         [Header("Table Stabilization")]
         [SerializeField] private bool suppressVerticalBounce = true;
         [SerializeField, Min(0.01f)] private float maxUpwardSpeed = 0.12f;
-        [Tooltip("Наскільки нижче стартової точки має впасти куля (наприклад, на підлогу), щоб повернутися на стіл.")]
-        [SerializeField] private float minVerticalDrop = -0.6f;
 
         [Header("Smooth Stop")]
         [SerializeField, Min(0.001f)] private float stopLinearSpeed = 0.035f;

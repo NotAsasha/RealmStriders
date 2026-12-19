@@ -24,6 +24,8 @@ namespace Assets.Player.UI
         [SerializeField] private Toggle vSyncToggle;
         [SerializeField] private TMP_Dropdown frameRateDropdown;
         [SerializeField] private TMP_Dropdown shadowQualityDropdown;
+        [SerializeField] private TMP_Dropdown upscalingModeDropdown;
+        [SerializeField] private TMP_Dropdown upscalingQualityDropdown;
 
         public UnityEngine.Events.UnityEvent OnClose;
 
@@ -54,6 +56,8 @@ namespace Assets.Player.UI
             windowModeDropdown?.Hide();
             frameRateDropdown?.Hide();
             shadowQualityDropdown?.Hide();
+            upscalingModeDropdown?.Hide();
+            upscalingQualityDropdown?.Hide();
             crouchModeDropdown?.Hide();
 
             for (int i = 0; i < categories.Length; i++)
@@ -76,6 +80,7 @@ namespace Assets.Player.UI
         private SettingsFile settingsFile;
         private bool isInitialized;
         private readonly List<ResolutionOption> resolutionOptions = new();
+        private readonly List<UpscalingModeOption> upscalingModeOptions = new();
         [Header("Voice settings")]
         [SerializeField] private Button buttonHoldVoiceModeButton;
         [SerializeField] private Button voiceActivationModeButton;
@@ -98,6 +103,22 @@ namespace Assets.Player.UI
             ShadowQuality.All
         };
         private static readonly string[] ShadowQualityLabels = { "Disabled", "Hard Only", "All" };
+        private static readonly UpscalingQuality[] UpscalingQualities =
+        {
+            UpscalingQuality.NativeAA,
+            UpscalingQuality.Quality,
+            UpscalingQuality.Balanced,
+            UpscalingQuality.Performance,
+            UpscalingQuality.UltraPerformance
+        };
+        private static readonly string[] UpscalingQualityLabels =
+        {
+            "Native AA",
+            "Quality",
+            "Balanced",
+            "Performance",
+            "Ultra Performance"
+        };
 
         private void Start()
         {
@@ -116,6 +137,7 @@ namespace Assets.Player.UI
             }
 
             BuildResolutionOptions();
+            BuildUpscalingModeOptions();
             ConfigureGraphicsDropdowns();
             SetOptions(crouchModeDropdown, new[] { "Hold", "Toggle" });
             buttonHoldVoiceModeButton.onClick.AddListener(() => SetVoiceMode(VoiceMode.ButtonHold));
@@ -148,6 +170,22 @@ namespace Assets.Player.UI
                 resolutionOptions.Add(new ResolutionOption(Screen.width, Screen.height, 60));
         }
 
+        private void BuildUpscalingModeOptions()
+        {
+            upscalingModeOptions.Clear();
+            upscalingModeOptions.Add(new UpscalingModeOption(UpscalingMode.Off, "Off"));
+            upscalingModeOptions.Add(new UpscalingModeOption(UpscalingMode.Auto, "Auto"));
+
+            if (UpscalingController.IsDlssSupported())
+                upscalingModeOptions.Add(new UpscalingModeOption(UpscalingMode.DLSS, "NVIDIA DLSS"));
+
+            if (UpscalingController.IsFsrSupported())
+                upscalingModeOptions.Add(new UpscalingModeOption(UpscalingMode.FSR, UpscalingController.GetFsrDisplayLabel()));
+
+            if (UpscalingController.IsStpSupported())
+                upscalingModeOptions.Add(new UpscalingModeOption(UpscalingMode.STP, "Unity STP"));
+        }
+
         private void ConfigureGraphicsDropdowns()
         {
             SetOptions(qualityDropdown, QualitySettings.names);
@@ -155,6 +193,8 @@ namespace Assets.Player.UI
             SetOptions(windowModeDropdown, FullScreenModeLabels);
             SetOptions(frameRateDropdown, FrameRateLabels);
             SetOptions(shadowQualityDropdown, ShadowQualityLabels);
+            SetOptions(upscalingModeDropdown, GetUpscalingModeLabels());
+            SetOptions(upscalingQualityDropdown, UpscalingQualityLabels);
         }
 
         private static void SetOptions(TMP_Dropdown dropdown, IReadOnlyList<string> options)
@@ -170,6 +210,14 @@ namespace Assets.Player.UI
             string[] labels = new string[resolutionOptions.Count];
             for (int i = 0; i < resolutionOptions.Count; i++)
                 labels[i] = resolutionOptions[i].Width + " x " + resolutionOptions[i].Height;
+            return labels;
+        }
+
+        private string[] GetUpscalingModeLabels()
+        {
+            string[] labels = new string[upscalingModeOptions.Count];
+            for (int i = 0; i < upscalingModeOptions.Count; i++)
+                labels[i] = upscalingModeOptions[i].Label;
             return labels;
         }
 
@@ -248,6 +296,11 @@ namespace Assets.Player.UI
             frameRateDropdown?.SetValueWithoutNotify(FindIndex(FrameRates, settingsFile.save.frameRate));
             shadowQualityDropdown?.SetValueWithoutNotify(
                 FindIndex(ShadowQualities, (ShadowQuality)settingsFile.save.shadowQuality));
+            int upscalingModeIndex = FindUpscalingModeIndex(settingsFile.save.upscalingMode);
+            upscalingModeDropdown?.SetValueWithoutNotify(upscalingModeIndex);
+            upscalingQualityDropdown?.SetValueWithoutNotify(
+                FindIndex(UpscalingQualities, settingsFile.save.upscalingQuality));
+            RefreshUpscalingQualityInteractable(settingsFile.save.upscalingMode);
         }
 
         public void UpdateMouseSensitivity()
@@ -306,6 +359,34 @@ namespace Assets.Player.UI
             if (!IsValidIndex(value, ShadowQualities.Length)) return;
 
             settingsFile.save.shadowQuality = (int)ShadowQualities[value];
+        }
+
+        public void UpdateUpscalingMode(int value)
+        {
+            if (settingsFile == null) return;
+            if (!IsValidIndex(value, upscalingModeOptions.Count)) return;
+
+            UpscalingMode mode = upscalingModeOptions[value].Mode;
+            settingsFile.save.upscalingMode = mode;
+            RefreshUpscalingQualityInteractable(mode);
+        }
+
+        public void UpdateUpscalingQuality(int value)
+        {
+            if (settingsFile == null) return;
+            if (!IsValidIndex(value, UpscalingQualities.Length)) return;
+
+            settingsFile.save.upscalingQuality = UpscalingQualities[value];
+        }
+
+        private void RefreshUpscalingQualityInteractable(UpscalingMode mode)
+        {
+            if (upscalingQualityDropdown == null) return;
+
+            bool enabled = mode != UpscalingMode.Off;
+            if (!enabled)
+                upscalingQualityDropdown.Hide();
+            upscalingQualityDropdown.interactable = enabled;
         }
 
         public void RestoreDefaults()
@@ -373,6 +454,12 @@ namespace Assets.Player.UI
 
             if (shadowQualityDropdown != null && IsValidIndex(shadowQualityDropdown.value, ShadowQualities.Length))
                 settingsFile.save.shadowQuality = (int)ShadowQualities[shadowQualityDropdown.value];
+
+            if (upscalingModeDropdown != null && IsValidIndex(upscalingModeDropdown.value, upscalingModeOptions.Count))
+                settingsFile.save.upscalingMode = upscalingModeOptions[upscalingModeDropdown.value].Mode;
+
+            if (upscalingQualityDropdown != null && IsValidIndex(upscalingQualityDropdown.value, UpscalingQualities.Length))
+                settingsFile.save.upscalingQuality = UpscalingQualities[upscalingQualityDropdown.value];
         }
 
         public void Close()
@@ -407,6 +494,24 @@ namespace Assets.Player.UI
             return 0;
         }
 
+        private int FindUpscalingModeIndex(UpscalingMode mode)
+        {
+            for (int i = 0; i < upscalingModeOptions.Count; i++)
+            {
+                if (upscalingModeOptions[i].Mode == mode)
+                    return i;
+            }
+
+            // Fall back to Auto if a saved mode is unsupported on this GPU.
+            for (int i = 0; i < upscalingModeOptions.Count; i++)
+            {
+                if (upscalingModeOptions[i].Mode == UpscalingMode.Auto)
+                    return i;
+            }
+
+            return 0;
+        }
+
         private static int FindIndex<T>(IReadOnlyList<T> values, T value)
         {
             for (int i = 0; i < values.Count; i++)
@@ -434,6 +539,18 @@ namespace Assets.Player.UI
             public int Width { get; }
             public int Height { get; }
             public int RefreshRate { get; }
+        }
+
+        private readonly struct UpscalingModeOption
+        {
+            public UpscalingModeOption(UpscalingMode mode, string label)
+            {
+                Mode = mode;
+                Label = label;
+            }
+
+            public UpscalingMode Mode { get; }
+            public string Label { get; }
         }
     }
 }

@@ -55,7 +55,12 @@ namespace Base.Crafting
         private readonly NetworkVariable<bool> isCrafting = new(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
         private readonly Item[] socketItems = new Item[2];
+        private MaterialPropertyBlock indicatorProperties;
         private Coroutine craftRoutine;
         private Coroutine doorRoutine;
         private Coroutine socketValidationRoutine;
@@ -357,11 +362,14 @@ namespace Base.Crafting
             if (indicator == null)
                 return;
 
+            indicatorProperties ??= new MaterialPropertyBlock();
             Color color = isValid ? validLightColor : idleLightColor;
-            Material material = indicator.material;
-            material.color = color;
-            if (material.HasProperty("_EmissionColor"))
-                material.SetColor("_EmissionColor", color);
+            indicator.GetPropertyBlock(indicatorProperties);
+            indicatorProperties.SetColor(BaseColorId, color);
+            indicatorProperties.SetColor(ColorId, color);
+            if (indicator.sharedMaterial != null && indicator.sharedMaterial.HasProperty(EmissionColorId))
+                indicatorProperties.SetColor(EmissionColorId, color);
+            indicator.SetPropertyBlock(indicatorProperties);
         }
 
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]

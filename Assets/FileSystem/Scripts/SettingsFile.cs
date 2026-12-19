@@ -21,7 +21,7 @@ namespace FileSystem.Scripts
     [CreateAssetMenu(fileName = "SettingsFile", menuName = "Not/SettingsFile")]
     public class SettingsFile : GameFile
     {
-        private const int CurrentSettingsFormatVersion = 1;
+        private const int CurrentSettingsFormatVersion = 2;
         private JObject loadedSettings;
 
         public static event Action OnSettingsChanged;
@@ -32,7 +32,9 @@ namespace FileSystem.Scripts
         protected override Action PrepareData(string inputData)
         {
             JObject json = ReadJsonObject(inputData);
-            bool current = ReadFormatVersion(json, CurrentSettingsFormatVersion) > 0;
+            int formatVersion = ReadFormatVersion(json, CurrentSettingsFormatVersion);
+            bool current = formatVersion >= 1;
+            bool requireUpscaling = formatVersion >= 2;
             bool hasSettings = HasNumber(json, nameof(SettingsSave.sensValue), current);
             bool legacySensitivity = HasNumber(json, "_sensValue");
             hasSettings |= legacySensitivity;
@@ -49,6 +51,8 @@ namespace FileSystem.Scripts
             hasSettings |= HasField(json, nameof(SettingsSave.shadowQuality), JTokenType.Integer, current);
             hasSettings |= HasField(json, nameof(SettingsSave.voiceMode), JTokenType.Integer, current);
             hasSettings |= HasField(json, nameof(SettingsSave.crouchMode), JTokenType.Integer, current);
+            hasSettings |= HasField(json, nameof(SettingsSave.upscalingMode), JTokenType.Integer, requireUpscaling);
+            hasSettings |= HasField(json, nameof(SettingsSave.upscalingQuality), JTokenType.Integer, requireUpscaling);
             if (!hasSettings) throw new InvalidDataException("The file contains no settings.");
 
             SettingsSave loaded = json.ToObject<SettingsSave>(SaveSerializer);
@@ -66,7 +70,9 @@ namespace FileSystem.Scripts
                 !Enum.IsDefined(typeof(FullScreenMode), loaded.fullScreenMode) ||
                 !Enum.IsDefined(typeof(ShadowQuality), loaded.shadowQuality) ||
                 !Enum.IsDefined(typeof(VoiceMode), loaded.voiceMode) ||
-                !Enum.IsDefined(typeof(CrouchMode), loaded.crouchMode))
+                !Enum.IsDefined(typeof(CrouchMode), loaded.crouchMode) ||
+                !Enum.IsDefined(typeof(UpscalingMode), loaded.upscalingMode) ||
+                !Enum.IsDefined(typeof(UpscalingQuality), loaded.upscalingQuality))
             {
                 throw new InvalidDataException("A settings value is outside its supported range.");
             }
@@ -117,6 +123,8 @@ namespace FileSystem.Scripts
                 Screen.SetResolution(save.resolutionWidth, save.resolutionHeight, mode, refreshRate);
             }
 
+            UpscalingController.Apply(save.upscalingMode, save.upscalingQuality);
+
             OnGraphicsSettingsApplied?.Invoke();
         }
     }
@@ -136,5 +144,7 @@ namespace FileSystem.Scripts
         public int shadowQuality = (int)ShadowQuality.All;
         public VoiceMode voiceMode = VoiceMode.ButtonHold;
         public CrouchMode crouchMode = CrouchMode.Hold;
+        public UpscalingMode upscalingMode = UpscalingMode.Auto;
+        public UpscalingQuality upscalingQuality = UpscalingQuality.Quality;
     }
 }

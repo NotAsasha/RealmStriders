@@ -28,6 +28,7 @@ namespace Player.Equipment.Flashbang
             NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
         private readonly HashSet<Enemy.Enemy> affectedEnemies = new();
+        private readonly Collider[] hitBuffer = new Collider[128];
         private MaterialPropertyBlock indicatorProperties;
         private MaterialPropertyBlock fieldProperties;
         private MeshRenderer activeField;
@@ -100,15 +101,17 @@ namespace Player.Equipment.Flashbang
             soundProducer?.EmitSoundServer();
 
             affectedEnemies.Clear();
-            Collider[] hits = Physics.OverlapSphere(origin, effectRadius, entityLayer, QueryTriggerInteraction.Collide);
-            foreach (Collider collider in hits)
+            int hitCount = Physics.OverlapSphereNonAlloc(origin, effectRadius, hitBuffer, entityLayer, QueryTriggerInteraction.Collide);
+            for (int i = 0; i < hitCount; i++)
             {
-                var enemy = collider.GetComponentInParent<Enemy.Enemy>();
+                Collider hitCollider = hitBuffer[i];
+                var enemy = hitCollider.GetComponentInParent<Enemy.Enemy>();
                 if (enemy != null && !enemy.isDead.Value && affectedEnemies.Add(enemy))
                 {
                     enemy.Run(origin);
                 }
             }
+            System.Array.Clear(hitBuffer, 0, hitCount);
 
             affectedEnemies.Clear();
             ExplodeClientRpc(origin);

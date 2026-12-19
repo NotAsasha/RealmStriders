@@ -53,6 +53,12 @@ namespace Steam
         private bool hostSingleplayer;
         private bool lobbiesRefreshing;
         private bool lobbyConnecting;
+        private bool sceneTransitioning;
+
+        [Header("Screen fade")]
+        [SerializeField] private ScreenFadeOverlay screenFade;
+        [SerializeField, Min(0.05f)] private float enterFadeDuration = 1.1f;
+        [SerializeField, Min(0.05f)] private float exitFadeDuration = 0.75f;
 
         [Serializable]
         private sealed class SaveSlot
@@ -97,7 +103,7 @@ namespace Steam
 
         public void OpenFileManagement()
         {
-            if (transition != null || !hostPage.activeInHierarchy) return;
+            if (transition != null || sceneTransitioning || !hostPage.activeInHierarchy) return;
             SetHostInteraction(false);
             fileManagementDialog.SetActive(true);
             managementCancel.Select();
@@ -110,7 +116,7 @@ namespace Steam
 
         public void RequestDeleteSave(int index)
         {
-            if (transition != null || !hostPage.activeInHierarchy ||
+            if (transition != null || sceneTransitioning || !hostPage.activeInHierarchy ||
                 deleteConfirmationDialog.activeSelf || index < 0 || index >= saveSlots.Length ||
                 saveSlots[index].source.gameSave == null) return;
             pendingDelete = index;
@@ -134,6 +140,16 @@ namespace Steam
         {
             foreach (PagePresentation page in pagePresentations)
                 if (page.page == hostPage) page.group.interactable = enabled;
+        }
+
+        private void SetAllPagesInteraction(bool enabled)
+        {
+            foreach (PagePresentation page in pagePresentations)
+            {
+                if (page.group == null) continue;
+                page.group.interactable = enabled;
+                page.group.blocksRaycasts = enabled;
+            }
         }
 
         [Header("Page transitions")]
@@ -177,11 +193,24 @@ namespace Steam
         }
 
         public void ShowSettings() => ShowPage(settingsPage);
-        public void StartTutorial() => Game.Tutorial.TutorialSession.Open();
+        public void StartTutorial()
+        {
+            if (sceneTransitioning || hostStarting || lobbyConnecting) return;
+            StartCoroutine(TransitionToTutorial());
+        }
+
+        private IEnumerator TransitionToTutorial()
+        {
+            sceneTransitioning = true;
+            SetAllPagesInteraction(false);
+            if (screenFade != null)
+                yield return screenFade.FadeToBlackRoutine(exitFadeDuration);
+            Game.Tutorial.TutorialSession.Open();
+        }
 
         private void ShowPage(GameObject page)
         {
-            if (page == null || transition != null || hostStarting || lobbyConnecting) return;
+            if (page == null || transition != null || hostStarting || lobbyConnecting || sceneTransitioning) return;
             CloseFileManagement();
             InitializePresentation();
             if (Application.isPlaying && isActiveAndEnabled && pagePresentations.Length > 0)
@@ -292,6 +321,15 @@ namespace Steam
             steamManager = SteamManager.Instance;
             refreshLobbiesButton.onClick.AddListener(RefreshJoinLobbies);
             RefreshSaveSelection();
+
+            if (screenFade != null)
+            {
+                bool hasTutorialOverlay = FindAnyObjectByType<Game.Tutorial.TutorialOverlay>() != null;
+                if (hasTutorialOverlay)
+                    screenFade.SetImmediate(0f, blockInput: false);
+                else
+                    screenFade.FadeFromBlack(enterFadeDuration);
+            }
         }
 
         private static void UnlockCursor()
@@ -302,7 +340,7 @@ namespace Steam
 
         public async void CreateLobbyButton()
         {
-            if (hostStarting) return;
+            if (hostStarting || sceneTransitioning) return;
             SaveFile save = SelectedSave;
             if (save == null || save.IsLoadBlocked)
             {
@@ -329,13 +367,18 @@ namespace Steam
             if (this == null) return;
 
             hostStarting = false;
-            SetHostInteraction(true);
             if (error == null)
             {
+                sceneTransitioning = true;
+                SetAllPagesInteraction(false);
+                if (screenFade != null)
+                    await screenFade.FadeToBlackAsync(exitFadeDuration);
+                if (this == null) return;
                 onHostStarted.Invoke();
                 return;
             }
 
+            SetHostInteraction(true);
             RefreshSaveSelection();
             hostStatus.text = error;
             createLobbyButton.Select();
@@ -455,7 +498,7 @@ namespace Steam
 
         private async void JoinLobby(SteamId id, Button source)
         {
-            if (lobbyConnecting || lobbiesRefreshing) return;
+            if (lobbyConnecting || lobbiesRefreshing || sceneTransitioning) return;
             SetJoinInteraction(false);
             SetJoinFeedback(null, "Joining Steam lobby...");
             string error = await steamManager.TryConnectLobby(id);
@@ -463,7 +506,11 @@ namespace Steam
 
             if (error == null)
             {
+                sceneTransitioning = true;
+                SetAllPagesInteraction(false);
                 SetJoinFeedback(null, "Connected. Waiting for the host...");
+                if (screenFade != null)
+                    screenFade.FadeToBlack(exitFadeDuration);
                 return;
             }
 

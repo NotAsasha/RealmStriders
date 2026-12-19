@@ -31,7 +31,11 @@ namespace Player.Equipment
         [SerializeField] private Renderer indicatorRenderer;
 
 
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+
         private readonly NetworkVariable<bool> isTransmitting = new(false);
+        private MaterialPropertyBlock indicatorProperties;
         private float transmissionExpiresAt;
         private float localTransmissionExpiresAt;
         private const float TransmissionHoldSeconds = 0.35f;
@@ -160,7 +164,12 @@ namespace Player.Equipment
         {
             if (indicatorRenderer != null)
             {
-                indicatorRenderer.material.color = active ? Color.green : Color.red;
+                indicatorProperties ??= new MaterialPropertyBlock();
+                Color color = active ? Color.green : Color.red;
+                indicatorRenderer.GetPropertyBlock(indicatorProperties);
+                indicatorProperties.SetColor(BaseColorId, color);
+                indicatorProperties.SetColor(ColorId, color);
+                indicatorRenderer.SetPropertyBlock(indicatorProperties);
             }
 
             if (playSound && audioSource != null)

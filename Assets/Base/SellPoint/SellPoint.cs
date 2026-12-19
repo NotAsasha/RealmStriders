@@ -30,6 +30,7 @@ namespace Base.SellPoint
         [Header("CRT Visuals")]
         [SerializeField] private CRTSellScreen sellScreen;
 
+        private readonly Collider[] overlapBuffer = new Collider[128];
         private bool isSelling;
         public event System.Action<Item> SoldServer;
 
@@ -54,9 +55,10 @@ namespace Base.SellPoint
             Vector3 itemCenter = transform.position + transform.rotation * boxOffset;
             Vector3 itemHalfExtents = boxSize * 0.5f;
 
-            Collider[] itemColliders = Physics.OverlapBox(
+            int itemCount = Physics.OverlapBoxNonAlloc(
                 itemCenter,
                 itemHalfExtents,
+                overlapBuffer,
                 transform.rotation,
                 itemLayer,
                 QueryTriggerInteraction.Ignore
@@ -66,8 +68,9 @@ namespace Base.SellPoint
             List<ulong> itemNetworkIds = new List<ulong>();
             int sum = 0;
 
-            foreach (var col in itemColliders)
+            for (int i = 0; i < itemCount; i++)
             {
+                Collider col = overlapBuffer[i];
                 var item = col.GetComponent<Item>();
                 if (item == null || item.isCurrentlyHeld || item.sellPrice <= 0) continue;
                 if (itemsToSell.Contains(item)) continue;
@@ -80,6 +83,7 @@ namespace Base.SellPoint
                     itemNetworkIds.Add(netObj.NetworkObjectId);
                 }
             }
+            System.Array.Clear(overlapBuffer, 0, itemCount);
 
             // 2. Collect any players inside the kill zone (hazard check)
             List<Human> humansToKill = new List<Human>();
@@ -90,16 +94,18 @@ namespace Base.SellPoint
                 Vector3 killCenter = transform.position + transform.rotation * currentKillOffset;
                 Vector3 killHalfExtents = currentKillSize * 0.5f;
 
-                Collider[] playerColliders = Physics.OverlapBox(
+                int playerCount = Physics.OverlapBoxNonAlloc(
                     killCenter,
                     killHalfExtents,
+                    overlapBuffer,
                     transform.rotation,
                     playerLayer,
                     QueryTriggerInteraction.Ignore
                 );
 
-                foreach (var col in playerColliders)
+                for (int i = 0; i < playerCount; i++)
                 {
+                    Collider col = overlapBuffer[i];
                     var human = col.GetComponentInParent<Human>();
                     if (human == null || human.isDead.Value) continue;
                     if (!humansToKill.Contains(human))
@@ -107,6 +113,7 @@ namespace Base.SellPoint
                         humansToKill.Add(human);
                     }
                 }
+                System.Array.Clear(overlapBuffer, 0, playerCount);
             }
 
             isSelling = true;

@@ -1,5 +1,26 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-3735886717600272128
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 03be459180a06974d8583254adb17471, type: 3}
+  m_Name: STPOptions
+  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::STPOptions
+  m_UpscalerId: unity.stp
+  m_InjectionPoint: 0
+  m_ResolutionMode: 0
+  m_EnableReactiveMaskPass: 0
+  m_ReactiveMaskUseComponentMax: 0
+  m_ReactiveMaskScale: 1
+  m_ApplyReactiveMaskThreshold: 0
+  m_ReactiveMaskThreshold: 0.2
+  m_ReactiveMaskBinaryValue: 1
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12,13 +33,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bf2edee5c58d82540a51f03df9d42094, type: 3}
   m_Name: URP-HighFidelity
   m_EditorClassIdentifier: 
-  k_AssetVersion: 13
-  k_AssetPreviousVersion: 13
+  k_AssetVersion: 15
+  k_AssetPreviousVersion: 15
   m_RendererType: 1
   m_RendererData: {fileID: 0}
   m_RendererDataList:
   - {fileID: 11400000, guid: c40be3174f62c4acf8c1216858c64956, type: 2}
   - {fileID: 11400000, guid: b79761006558a564ca394843e3d7982a, type: 2}
+  - {fileID: 11400000, guid: 57201257a60c48f4fbeaa73248325ecc, type: 2}
   m_DefaultRendererIndex: 0
   m_RequireDepthTexture: 1
   m_RequireOpaqueTexture: 1
@@ -29,17 +51,36 @@ MonoBehaviour:
   m_MSAA: 1
   m_RenderScale: 1
   m_UpscalingFilter: 0
+  m_ScalingMode: 1
+  m_SelectedUpscalerName: 
+  m_UpscalerPriority:
+  - upscalerId: nvidia.dlss4
+    upscalerName: Deep Learning Super Sampling 4
+  - upscalerId: amd.fsr4
+    upscalerName: FidelityFX Super Resolution 4
+  - upscalerId: amd.fsr3
+    upscalerName: FidelityFX Super Resolution 3
+  - upscalerId: unity.stp
+    upscalerName: Spatial-Temporal Post-Processing
+  - upscalerId: unity.auto
+    upscalerName: Auto (Bilinear or Nearest-Neighbor)
+  m_UpscalerOptions:
+  - {fileID: 5762964695007193868}
+  - {fileID: 6017305882183421164}
+  - {fileID: 8376464432390776430}
+  - {fileID: -3735886717600272128}
   m_FsrOverrideSharpness: 0
   m_FsrSharpness: 0.92
   m_EnableLODCrossFade: 0
   m_LODCrossFadeDitheringType: 1
   m_ShEvalMode: 0
+  m_ObsoleteLightFalloffMode: 0
   m_LightProbeSystem: 1
   m_ProbeVolumeMemoryBudget: 1024
   m_ProbeVolumeBlendingMemoryBudget: 256
   m_SupportProbeVolumeGPUStreaming: 1
-  m_SupportProbeVolumeDiskStreaming: 0
-  m_SupportProbeVolumeScenarios: 0
+  m_SupportProbeVolumeDiskStreaming: 1
+  m_SupportProbeVolumeScenarios: 1
   m_SupportProbeVolumeScenarioBlending: 0
   m_ProbeVolumeSHBands: 1
   m_MainLightRenderingMode: 1
@@ -75,7 +116,6 @@ MonoBehaviour:
   m_MixedLightingSupported: 1
   m_SupportsLightCookies: 0
   m_SupportsLightLayers: 0
-  m_DebugLevel: 0
   m_StoreActionsOptimization: 0
   m_UseAdaptivePerformance: 1
   m_ColorGradingMode: 0
@@ -86,6 +126,7 @@ MonoBehaviour:
   m_SupportScreenSpaceLensFlare: 1
   m_GPUResidentDrawerMode: 0
   m_SmallMeshScreenPercentage: 0
+  m_ShadowSmallMeshScreenPercentages: {x: 0, y: 0, z: 0, w: 0}
   m_GPUResidentDrawerEnableOcclusionCullingInCameras: 0
   m_ShadowType: 1
   m_LocalShadowsSupported: 0
@@ -108,19 +149,13 @@ MonoBehaviour:
   m_PrefilteringModeForwardPlus: 2
   m_PrefilteringModeDeferredRendering: 0
   m_PrefilteringModeScreenSpaceOcclusion: 1
+  m_PrefilteringModeScreenSpaceReflection: 0
+  m_PrefilterWriteSmoothness: 1
   m_PrefilterDebugKeywords: 1
   m_PrefilterWriteRenderingLayers: 1
   m_PrefilterHDROutput: 1
   m_PrefilterAlphaOutput: 1
-  m_PrefilterSSAODepthNormals: 0
-  m_PrefilterSSAOSourceDepthLow: 1
-  m_PrefilterSSAOSourceDepthMedium: 1
-  m_PrefilterSSAOSourceDepthHigh: 1
-  m_PrefilterSSAOInterleaved: 0
-  m_PrefilterSSAOBlueNoise: 1
-  m_PrefilterSSAOSampleCountLow: 1
-  m_PrefilterSSAOSampleCountMedium: 0
-  m_PrefilterSSAOSampleCountHigh: 1
+  m_PrefilterSSAOKeywords: 0
   m_PrefilterDBufferMRT1: 1
   m_PrefilterDBufferMRT2: 1
   m_PrefilterDBufferMRT3: 1
@@ -137,8 +172,91 @@ MonoBehaviour:
   m_PrefilterReflectionProbeBlending: 0
   m_PrefilterReflectionProbeBoxProjection: 0
   m_PrefilterReflectionProbeAtlas: 0
+  m_PrefilterPointSamplingUpsampling: 1
+  m_PrefilterExposure: 1
+  m_PrefilterVolumetricFog: 1
+  m_PrefilterLightFalloffQuadratic: 1
+  m_Light2DPrefilteringMode: 0
+  m_Light2DKeptVariantCombos: []
   m_ShaderVariantLogLevel: 0
   m_ShadowCascades: 1
   m_Textures:
     blueNoise64LTex: {fileID: 2800000, guid: e3d24661c1e055f45a7560c033dbb837, type: 3}
     bayerMatrixTex: {fileID: 2800000, guid: f9ee4ed84c1d10c49aabb9b210b0fc44, type: 3}
+--- !u!114 &5762964695007193868
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dffd75c6cf5e26843be8893fada27a36, type: 3}
+  m_Name: DLSSOptions
+  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::DLSSOptions
+  m_UpscalerId: nvidia.dlss4
+  m_InjectionPoint: 0
+  m_ResolutionMode: 0
+  m_EnableReactiveMaskPass: 0
+  m_ReactiveMaskUseComponentMax: 0
+  m_ReactiveMaskScale: 1
+  m_ApplyReactiveMaskThreshold: 0
+  m_ReactiveMaskThreshold: 0.2
+  m_ReactiveMaskBinaryValue: 1
+  m_DLSSQualityMode: 2
+  m_DLSSRenderPresetQuality: 0
+  m_DLSSRenderPresetBalanced: 0
+  m_DLSSRenderPresetPerformance: 0
+  m_DLSSRenderPresetUltraPerformance: 0
+  m_DLSSRenderPresetDLAA: 0
+--- !u!114 &6017305882183421164
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d8302ee23af37341a16d0557d3520d0, type: 3}
+  m_Name: FSR4Options
+  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::FSR4Options
+  m_UpscalerId: amd.fsr4
+  m_InjectionPoint: 0
+  m_ResolutionMode: 0
+  m_EnableReactiveMaskPass: 0
+  m_ReactiveMaskUseComponentMax: 0
+  m_ReactiveMaskScale: 1
+  m_ApplyReactiveMaskThreshold: 0
+  m_ReactiveMaskThreshold: 0.2
+  m_ReactiveMaskBinaryValue: 1
+  m_FSR4QualityMode: 1
+  m_EnableSharpening: 1
+  m_Sharpness: 0.25
+  m_EnableDebugChecking: 0
+--- !u!114 &8376464432390776430
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3774dde6548aeb649bc201c8f0e598f6, type: 3}
+  m_Name: FSR3Options
+  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::FSR3Options
+  m_UpscalerId: amd.fsr3
+  m_InjectionPoint: 0
+  m_ResolutionMode: 0
+  m_EnableReactiveMaskPass: 0
+  m_ReactiveMaskUseComponentMax: 0
+  m_ReactiveMaskScale: 1
+  m_ApplyReactiveMaskThreshold: 0
+  m_ReactiveMaskThreshold: 0.2
+  m_ReactiveMaskBinaryValue: 1
+  m_FSR3QualityMode: 3
+  m_EnableSharpening: 1
+  m_Sharpness: 0.25
+  m_EnableDebugChecking: 0

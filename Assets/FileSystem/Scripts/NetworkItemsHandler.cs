@@ -11,7 +11,7 @@ using UnityEngine;
 public class NetworkItemsHandler : NetworkBehaviour
 {
     public NetworkSaveables database;
-    public HashSet<NetworkObject> activeSaveables = new();
+    [NonSerialized] public HashSet<NetworkObject> activeSaveables = new();
 
     public static NetworkItemsHandler Instance;
     public bool IsWorldRestored { get; private set; }
@@ -81,7 +81,7 @@ public class NetworkItemsHandler : NetworkBehaviour
             ObjectEntry entry = new()
             {
                 prefabID = item.PrefabId,
-                isSceneObject = netObj.IsSceneObject == true,
+                isSceneObject = netObj.InScenePlaced,
                 position = netObj.transform.position,
                 rotation = netObj.transform.rotation,
                 otherInfo = item.GetInfo(),
@@ -116,7 +116,7 @@ public class NetworkItemsHandler : NetworkBehaviour
 
     public void RecordPackedSceneFurniture(NetworkObject obj)
     {
-        if (!IsServer || obj == null || !obj.IsSpawned || obj.IsSceneObject != true ||
+        if (!IsServer || obj == null || !obj.IsSpawned || !obj.InScenePlaced ||
             obj.PrefabIdHash == 0 || !obj.TryGetComponent(out Terminal terminal))
             return;
 
@@ -265,7 +265,7 @@ public class NetworkItemsHandler : NetworkBehaviour
         float closestDistance = float.PositiveInfinity;
         foreach (var netObj in activeSaveables)
         {
-            if (netObj == null || !netObj.IsSpawned || netObj.IsSceneObject != true ||
+            if (netObj == null || !netObj.IsSpawned || !netObj.InScenePlaced ||
                 (restoredSceneObjects != null && restoredSceneObjects.Contains(netObj)))
                 continue;
 

@@ -62,13 +62,13 @@ namespace Game.Casino
                 !doorAnimator.isActiveAndEnabled || string.IsNullOrEmpty(state)) return;
             if (animatorLayer < 0 || animatorLayer >= doorAnimator.layerCount)
             {
-                Debug.LogWarning($"Casino gate Animator layer index {animatorLayer} is invalid; controller has {doorAnimator.layerCount} layers.", this);
+                Debug.LogWarning($"Casino gate Animator layer index {animatorLayer.ToString()} is invalid; controller has {doorAnimator.layerCount.ToString()} layers.", this);
                 return;
             }
             int hash = Animator.StringToHash(state);
             if (!doorAnimator.HasState(animatorLayer, hash))
             {
-                Debug.LogWarning($"Casino gate Animator state '{state}' was not found in layer '{doorAnimator.GetLayerName(animatorLayer)}' (index {animatorLayer}). Closed and Opening must be states inside the layer, not layer names.", this);
+                Debug.LogWarning($"Casino gate Animator state '{state}' was not found in layer '{doorAnimator.GetLayerName(animatorLayer)}' (index {animatorLayer.ToString()}). Closed and Opening must be states inside the layer, not layer names.", this);
                 return;
             }
             doorAnimator.Play(hash, animatorLayer, normalizedTime);

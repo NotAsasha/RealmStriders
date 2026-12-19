@@ -10,9 +10,13 @@ public class SaveIndicator : MonoBehaviour
     [SerializeField] private float blinkDuration = 1.5f;
     [SerializeField] private float blinkInterval = 0.12f;
 
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+
     private Coroutine blinkCoroutine;
-    private Material indicatorMaterial;
+    private MaterialPropertyBlock propertyBlock;
     private Color initialColor;
+    private bool hasIndicator;
 
     private void OnEnable()
     {
@@ -26,15 +30,16 @@ public class SaveIndicator : MonoBehaviour
 
     private void Awake()
     {
-        if (indicatorRenderer == null) return;
+        if (indicatorRenderer == null || indicatorRenderer.sharedMaterial == null) return;
 
-        indicatorMaterial = indicatorRenderer.material;
-        initialColor = indicatorMaterial.color;
+        initialColor = indicatorRenderer.sharedMaterial.color;
+        propertyBlock = new MaterialPropertyBlock();
+        hasIndicator = true;
     }
 
     public void ShowResult(bool succeeded)
     {
-        if (indicatorMaterial == null || sound == null) return;
+        if (!hasIndicator || indicatorRenderer == null || sound == null) return;
 
         if (blinkCoroutine != null)
         {
@@ -52,12 +57,20 @@ public class SaveIndicator : MonoBehaviour
         while (elapsed < blinkDuration)
         {
             isColorShown = !isColorShown;
-            indicatorMaterial.color = isColorShown ? color : initialColor;
+            ApplyColor(isColorShown ? color : initialColor);
             yield return new WaitForSeconds(blinkInterval);
             elapsed += blinkInterval;
         }
 
-        indicatorMaterial.color = initialColor;
+        ApplyColor(initialColor);
         blinkCoroutine = null;
+    }
+
+    private void ApplyColor(Color color)
+    {
+        indicatorRenderer.GetPropertyBlock(propertyBlock);
+        propertyBlock.SetColor(BaseColorId, color);
+        propertyBlock.SetColor(ColorId, color);
+        indicatorRenderer.SetPropertyBlock(propertyBlock);
     }
 }

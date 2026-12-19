@@ -33,7 +33,9 @@ Shader "Game/Enemies/Censor Mask"
             #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+
+            TEXTURE2D_X_FLOAT(_EnemySceneDepthTex);
+            float4 _EnemyDepthScaleBias;
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _CensorParams; // x = strength, y = heavy redact, z = dynamic heat, w = expand (m)
@@ -100,8 +102,9 @@ Shader "Game/Enemies/Censor Mask"
                     discard;
 
                 // Resolution-independent screen UV so depth occlusion is exact even when rendering into a half-res mask RT.
-                float2 screenUV = input.screenPos.xy / max(input.screenPos.w, 0.0001);
-                float rawSceneDepth = SampleSceneDepth(screenUV);
+                float2 screenUV = saturate(input.screenPos.xy / max(input.screenPos.w, 0.0001));
+                float2 depthUV = screenUV * _EnemyDepthScaleBias.xy + _EnemyDepthScaleBias.zw;
+                float rawSceneDepth = SAMPLE_TEXTURE2D_X_LOD(_EnemySceneDepthTex, sampler_PointClamp, UnityStereoTransformScreenSpaceTex(depthUV), 0).r;
                 float sceneEyeDepth = LinearEyeDepth(rawSceneDepth, _ZBufferParams);
                 float fragEyeDepth = LinearEyeDepth(input.positionCS.z, _ZBufferParams);
 
