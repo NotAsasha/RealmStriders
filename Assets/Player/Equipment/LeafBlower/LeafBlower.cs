@@ -611,6 +611,7 @@ namespace Player.Equipment.LeafBlower
                 audioSource.clip = captureLoopSound != null ? captureLoopSound : defaultAudioClip;
                 audioSource.loop = true;
                 audioSource.volume = captureLoopVolume;
+                audioSource.pitch = basePitch + captureLoopPitchIncrease * CaptureProgressNormalized.Value;
                 audioSource.Play();
                 return;
             }

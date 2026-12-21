@@ -50,6 +50,8 @@ namespace Player.Movement
         public bool isPaused;
         public bool isInInteraction;
         public Action<bool> onInteractionStateChanged;
+        public event Action OnJumped;
+        public event Action OnMovementStateReset;
         public Human human;
 
         public Vector3 CurrentInputMove => controls.Gameplay.Movement.ReadValue<Vector3>();
@@ -57,6 +59,7 @@ namespace Player.Movement
         public bool IsCrouching => isCrouching.Value;
         public float CrouchCameraOffset => IsCrouching ? -crouchCameraDrop : 0f;
         public bool IsGrounded => player.isGrounded;
+        public bool IsNonGameplayScene => isNonGameplayScene;
         public Vector3 Velocity => player.velocity;
 
         private readonly NetworkVariable<bool> isCrouching = new(false,
@@ -289,6 +292,7 @@ namespace Player.Movement
             maxFallSpeedThisFlight = 0f;
             crouchRequested = false;
             if (IsSpawned && IsOwner && (!player.enabled || CanStand())) isCrouching.Value = false;
+            OnMovementStateReset?.Invoke();
         }
 
         private void OnCrouchChanged(bool previous, bool current) => ApplyCrouch(current);
@@ -398,6 +402,7 @@ namespace Player.Movement
             {
                 velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
                 jumpRequested = false;
+                OnJumped?.Invoke();
             }
 
 

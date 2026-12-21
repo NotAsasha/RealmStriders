@@ -34,6 +34,7 @@ namespace Game.Rendering.Editor
                 AddOrbitalVariants(generated, "Assets/Base/Radar/Shaders/FieryOrbitalBeam.shader");
                 AddOrbitalVariants(generated, "Assets/Base/Radar/Shaders/MoltenShockwave.shader");
                 AddOrbitalVariants(generated, "Assets/Base/Radar/Shaders/MoltenCraterDecal.shader");
+                AddOrbitalVariants(generated, "Assets/Base/Radar/Shaders/OrbitalBeamParticles.shader");
 
                 // Untagged passes use Normal even when the shader runs in URP.
                 Add(generated, "Assets/Resources/CaptureImplosion.shader", PassType.Normal);
@@ -50,6 +51,8 @@ namespace Game.Rendering.Editor
                 Add(generated, "Assets/Shaders/PainterlyFullscreen.shader", PassType.Normal);
                 Add(generated, "Assets/Shaders/EnemyCensorMask.shader", PassType.Normal);
                 Add(generated, "Assets/Shaders/GrungeHorrorCamera.shader", PassType.Normal);
+                Add(generated, "Assets/Base/Misc/billiard/BilliardLamp/VolumetricLightBeam.shader", PassType.Normal);
+                Add(generated, "Assets/Base/Misc/billiard/BilliardLamp/VolumetricDustMotes.shader", PassType.Normal);
 
                 const string fogPath = "Assets/Shaders/VolumetricFox.shader";
                 Add(generated, fogPath, PassType.Normal);

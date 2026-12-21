@@ -18,7 +18,7 @@ namespace Base.Radar
     {
         private const string BeamShaderResource = "BeamEffect";
         private const string BeamShaderFallbackName = "ProjectPortal/Beam Effect";
-        private const string ParticleShaderResource = "CaptureParticles";
+        private const string ParticleShaderName = "ProjectPortal/VFX/OrbitalBeamParticles";
         private const string ParticleShaderFallbackName = "ProjectPortal/Capture Particles";
         private const string DefaultSpriteShaderName = "Sprites/Default";
 
@@ -53,12 +53,19 @@ namespace Base.Radar
         private static readonly int StabilityId = Shader.PropertyToID("_Stability");
         private static readonly int AlphaId = Shader.PropertyToID("_Alpha");
         private static readonly int ElectricModeId = Shader.PropertyToID("_ElectricMode");
-        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ParticleModeId = Shader.PropertyToID("_ParticleMode");
 
         [Header("Renderers")]
         [SerializeField] private MeshRenderer beamRenderer;
         [SerializeField] private MeshRenderer shockwaveRenderer;
         [SerializeField] private MeshRenderer craterRenderer;
+
+        [Header("Particle Visuals & Static Collision")]
+        [SerializeField] private Material sparkParticleMaterial;
+        [SerializeField] private Material emberParticleMaterial;
+        [SerializeField] private Material ionGlintParticleMaterial;
+        [SerializeField] private Material sparkTrailMaterial;
+        [SerializeField] private LayerMask staticWallCollisionLayers = 1;
 
         [Header("Lighting")]
         [SerializeField] private Light impactLight;
@@ -104,9 +111,13 @@ namespace Base.Radar
         private Material plasmaMaterial;
         private Material ionArcMaterial;
         private Material wildMaterial;
-        private Material emberMaterial;
+        private Material runtimeSparkMaterial;
+        private Material runtimeEmberMaterial;
+        private Material runtimeIonGlintMaterial;
+        private Material runtimeTrailMaterial;
         private ParticleSystem groundImpactBurst;
         private ParticleSystem updraftEmbers;
+        private ParticleSystem ionCracklingSparks;
 
         private float spiralPhase;
         private float nextArcRefreshTime;
@@ -272,7 +283,10 @@ namespace Base.Radar
             if (plasmaMaterial != null) { Destroy(plasmaMaterial); plasmaMaterial = null; }
             if (ionArcMaterial != null) { Destroy(ionArcMaterial); ionArcMaterial = null; }
             if (wildMaterial != null) { Destroy(wildMaterial); wildMaterial = null; }
-            if (emberMaterial != null) { Destroy(emberMaterial); emberMaterial = null; }
+            if (runtimeSparkMaterial != null) { Destroy(runtimeSparkMaterial); runtimeSparkMaterial = null; }
+            if (runtimeEmberMaterial != null) { Destroy(runtimeEmberMaterial); runtimeEmberMaterial = null; }
+            if (runtimeIonGlintMaterial != null) { Destroy(runtimeIonGlintMaterial); runtimeIonGlintMaterial = null; }
+            if (runtimeTrailMaterial != null) { Destroy(runtimeTrailMaterial); runtimeTrailMaterial = null; }
         }
 
         private Vector3 GetGroundWorldPos()
@@ -288,7 +302,7 @@ namespace Base.Radar
             Shader beamShader = Resources.Load<Shader>(BeamShaderResource)
                 ?? Shader.Find(BeamShaderFallbackName)
                 ?? Shader.Find(DefaultSpriteShaderName);
-            Shader particleShader = Resources.Load<Shader>(ParticleShaderResource)
+            Shader particleShader = Shader.Find(ParticleShaderName)
                 ?? Shader.Find(ParticleShaderFallbackName)
                 ?? Shader.Find(DefaultSpriteShaderName);
 
@@ -337,12 +351,22 @@ namespace Base.Radar
             wildMaterial.SetFloat(StabilityId, 0.45f);
             wildMaterial.SetFloat(AlphaId, 0.85f);
 
-            emberMaterial = new Material(particleShader)
+            if (sparkParticleMaterial == null)
             {
-                name = "OrbitalEmberParticleMat",
-                hideFlags = HideFlags.DontSave
-            };
-            emberMaterial.SetColor(BaseColorId, new Color(1.0f, 0.72f, 0.30f, 1f));
+                runtimeSparkMaterial = CreateRuntimeParticleMaterial(particleShader, "OrbitalSparkMat", 0f);
+            }
+            if (emberParticleMaterial == null)
+            {
+                runtimeEmberMaterial = CreateRuntimeParticleMaterial(particleShader, "OrbitalEmberMat", 1f);
+            }
+            if (ionGlintParticleMaterial == null)
+            {
+                runtimeIonGlintMaterial = CreateRuntimeParticleMaterial(particleShader, "OrbitalIonGlintMat", 2f);
+            }
+            if (sparkTrailMaterial == null)
+            {
+                runtimeTrailMaterial = CreateRuntimeParticleMaterial(particleShader, "OrbitalSparkTrailMat", 3f);
+            }
 
             plasmaStrands = new LineRenderer[PlasmaStrandCount];
             plasmaPoints = new Vector3[PlasmaStrandCount][];
@@ -406,80 +430,343 @@ namespace Base.Radar
             return lr;
         }
 
+        private Material CreateRuntimeParticleMaterial(Shader shader, string matName, float mode)
+        {
+            var mat = new Material(shader)
+            {
+                name = matName,
+                hideFlags = HideFlags.DontSave
+            };
+            if (mat.HasProperty(ParticleModeId))
+            {
+                mat.SetFloat(ParticleModeId, mode);
+            }
+            return mat;
+        }
+
+        private void ConfigureStaticWallCollision(
+            ParticleSystem ps,
+            float bounce,
+            float dampen,
+            float lifetimeLoss,
+            float radiusScale)
+        {
+            var col = ps.collision;
+            col.enabled = true;
+            col.type = ParticleSystemCollisionType.World;
+            col.mode = ParticleSystemCollisionMode.Collision3D;
+            col.quality = ParticleSystemCollisionQuality.High;
+            // Static colliders only (walls, floors, ceilings, terrain) — never deflect off players/enemies.
+            col.enableDynamicColliders = false;
+            col.collidesWith = staticWallCollisionLayers;
+            col.bounce = bounce;
+            col.dampen = dampen;
+            col.lifetimeLoss = lifetimeLoss;
+            col.radiusScale = radiusScale;
+            col.colliderForce = 0f;
+            col.maxCollisionShapes = 256;
+        }
+
         private void BuildOrbitalParticleSystems()
         {
             Vector3 groundPos = GetGroundWorldPos();
+            Material sparkMat = sparkParticleMaterial != null ? sparkParticleMaterial : runtimeSparkMaterial;
+            Material emberMat = emberParticleMaterial != null ? emberParticleMaterial : runtimeEmberMaterial;
+            Material ionMat = ionGlintParticleMaterial != null ? ionGlintParticleMaterial : runtimeIonGlintMaterial;
+            Material trailMat = sparkTrailMaterial != null ? sparkTrailMaterial : runtimeTrailMaterial;
 
-            // 1. Explosive fiery + ion plasma spark shower on touchdown!
+            // 1. Explosive fiery plasma spark shower on touchdown with glowing ribbon trails & wall ricochet.
             var burstGo = new GameObject("OrbitalImpactBurst");
             burstGo.transform.SetParent(transform, false);
-            burstGo.transform.position = groundPos + Vector3.up * 0.4f;
+            burstGo.transform.position = groundPos + Vector3.up * 0.45f;
             groundImpactBurst = burstGo.AddComponent<ParticleSystem>();
             groundImpactBurst.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
             var bMain = groundImpactBurst.main;
             bMain.playOnAwake = false;
             bMain.loop = false;
             bMain.simulationSpace = ParticleSystemSimulationSpace.World;
-            bMain.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 1.15f);
-            bMain.startSpeed = new ParticleSystem.MinMaxCurve(12f, 34f);
-            bMain.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.55f);
-            bMain.gravityModifier = 1.1f;
+            bMain.scalingMode = ParticleSystemScalingMode.Local;
+            bMain.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+            bMain.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.55f);
+            bMain.startSpeed = new ParticleSystem.MinMaxCurve(11f, 27f);
+            bMain.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.48f);
+            bMain.gravityModifier = 1.65f;
             bMain.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(1.0f, 0.55f, 0.12f, 1f),
-                new Color(0.32f, 0.92f, 1.0f, 1f));
-            bMain.maxParticles = 120;
+                new Color(1.0f, 0.90f, 0.58f, 1f),
+                new Color(1.0f, 0.42f, 0.08f, 1f));
+            bMain.maxParticles = 200;
+
             var bEmit = groundImpactBurst.emission;
             bEmit.rateOverTime = 0f;
+
+            // Tight spawn radius inside the impact core so outward sparks collide with nearby walls rather than spawning behind them.
             var bShape = groundImpactBurst.shape;
             bShape.shapeType = ParticleSystemShapeType.Hemisphere;
-            bShape.radius = 2.6f;
+            bShape.radius = 0.45f;
+            bShape.radiusThickness = 1f;
+
+            var bColOverLife = groundImpactBurst.colorOverLifetime;
+            bColOverLife.enabled = true;
+            var burstGrad = new Gradient();
+            burstGrad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(1.0f, 0.96f, 0.82f), 0.0f),
+                    new GradientColorKey(new Color(1.0f, 0.55f, 0.14f), 0.35f),
+                    new GradientColorKey(new Color(0.85f, 0.16f, 0.03f), 0.80f),
+                    new GradientColorKey(new Color(0.45f, 0.05f, 0.01f), 1.0f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(1.0f, 0.0f),
+                    new GradientAlphaKey(0.95f, 0.55f),
+                    new GradientAlphaKey(0.0f, 1.0f)
+                });
+            bColOverLife.color = new ParticleSystem.MinMaxGradient(burstGrad);
+
+            var bSizeOverLife = groundImpactBurst.sizeOverLifetime;
+            bSizeOverLife.enabled = true;
+            bSizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.55f),
+                new Keyframe(0.1f, 1.0f),
+                new Keyframe(0.7f, 0.65f),
+                new Keyframe(1f, 0.08f)));
+
+            var bLimit = groundImpactBurst.limitVelocityOverLifetime;
+            bLimit.enabled = true;
+            bLimit.limit = 6.5f;
+            bLimit.dampen = 0.06f;
+
+            var bNoise = groundImpactBurst.noise;
+            bNoise.enabled = true;
+            bNoise.strength = 1.15f;
+            bNoise.frequency = 0.95f;
+            bNoise.scrollSpeed = 1.2f;
+            bNoise.quality = ParticleSystemNoiseQuality.Medium;
+
+            var bTrails = groundImpactBurst.trails;
+            bTrails.enabled = true;
+            bTrails.ratio = 0.80f;
+            bTrails.lifetime = new ParticleSystem.MinMaxCurve(0.14f, 0.22f);
+            bTrails.minVertexDistance = 0.14f;
+            bTrails.worldSpace = true;
+            bTrails.dieWithParticles = true;
+            bTrails.inheritParticleColor = true;
+            bTrails.widthOverTrail = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.62f),
+                new Keyframe(1f, 0.0f)));
+            var trailFade = new Gradient();
+            trailFade.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1f, 0.35f, 0.06f), 1f) },
+                new[] { new GradientAlphaKey(0.85f, 0f), new GradientAlphaKey(0f, 1f) });
+            bTrails.colorOverTrail = new ParticleSystem.MinMaxGradient(trailFade);
+
+            ConfigureStaticWallCollision(groundImpactBurst, bounce: 0.52f, dampen: 0.22f, lifetimeLoss: 0.16f, radiusScale: 0.7f);
+
             var bExt = groundImpactBurst.externalForces;
             bExt.enabled = false;
             var bRend = burstGo.GetComponent<ParticleSystemRenderer>();
-            bRend.sharedMaterial = emberMaterial;
+            bRend.sharedMaterial = sparkMat;
+            bRend.trailMaterial = trailMat;
             bRend.renderMode = ParticleSystemRenderMode.Stretch;
-            bRend.lengthScale = 2.4f;
-            bRend.velocityScale = 0.06f;
+            bRend.lengthScale = 2.6f;
+            bRend.velocityScale = 0.045f;
             bRend.shadowCastingMode = ShadowCastingMode.Off;
             bRend.receiveShadows = false;
 
-            // 2. Continuous swirling volcanic/ion updraft embers roaring up out of the blast crater.
+            // 2. Continuous swirling incandescent cinders & updraft embers curling up out of the crater.
             var updraftGo = new GameObject("OrbitalUpdraftEmbers");
             updraftGo.transform.SetParent(transform, false);
-            updraftGo.transform.position = groundPos + Vector3.up * 0.3f;
+            updraftGo.transform.position = groundPos + Vector3.up * 0.35f;
             updraftEmbers = updraftGo.AddComponent<ParticleSystem>();
             updraftEmbers.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
             var uMain = updraftEmbers.main;
             uMain.playOnAwake = false;
             uMain.loop = true;
             uMain.simulationSpace = ParticleSystemSimulationSpace.World;
-            uMain.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 2.4f);
-            uMain.startSpeed = new ParticleSystem.MinMaxCurve(6f, 16f);
-            uMain.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.36f);
-            uMain.gravityModifier = -0.85f;
+            uMain.scalingMode = ParticleSystemScalingMode.Local;
+            uMain.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+            uMain.startLifetime = new ParticleSystem.MinMaxCurve(2.0f, 3.8f);
+            uMain.startSpeed = new ParticleSystem.MinMaxCurve(3.8f, 8.2f);
+            uMain.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.56f);
+            uMain.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            uMain.gravityModifier = -0.18f;
             uMain.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(1.0f, 0.48f, 0.10f, 0.95f),
-                new Color(0.28f, 0.90f, 1.0f, 0.92f));
-            uMain.maxParticles = 140;
+                new Color(1.0f, 0.86f, 0.44f, 1f),
+                new Color(1.0f, 0.34f, 0.06f, 1f));
+            uMain.maxParticles = 340;
+
             var uEmit = updraftEmbers.emission;
             uEmit.rateOverTime = 0f;
+
+            // Emit from a compact core cone and push radially outward past the 3m beam cylinder so static wall collision catches every wall along the path.
             var uShape = updraftEmbers.shape;
-            uShape.shapeType = ParticleSystemShapeType.Circle;
-            uShape.radius = 5.5f;
+            uShape.shapeType = ParticleSystemShapeType.Cone;
+            uShape.radius = 0.85f;
+            uShape.angle = 62f;
             uShape.rotation = new Vector3(-90f, 0f, 0f);
+
             var uVel = updraftEmbers.velocityOverLifetime;
             uVel.enabled = true;
-            uVel.orbitalY = 3.2f;
-            uVel.radial = -0.6f;
+            uVel.orbitalY = 2.4f;
+            uVel.radial = 2.6f;
+
+            var uLimit = updraftEmbers.limitVelocityOverLifetime;
+            uLimit.enabled = true;
+            uLimit.limit = 5.2f;
+            uLimit.dampen = 0.06f;
+
+            var uColOverLife = updraftEmbers.colorOverLifetime;
+            uColOverLife.enabled = true;
+            var emberGrad = new Gradient();
+            emberGrad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(1.0f, 0.92f, 0.65f), 0.0f),
+                    new GradientColorKey(new Color(1.0f, 0.50f, 0.10f), 0.32f),
+                    new GradientColorKey(new Color(0.85f, 0.14f, 0.02f), 0.75f),
+                    new GradientColorKey(new Color(0.40f, 0.04f, 0.01f), 1.0f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.0f, 0.0f),
+                    new GradientAlphaKey(1.0f, 0.12f),
+                    new GradientAlphaKey(0.85f, 0.68f),
+                    new GradientAlphaKey(0.0f, 1.0f)
+                });
+            uColOverLife.color = new ParticleSystem.MinMaxGradient(emberGrad);
+
+            var uSizeOverLife = updraftEmbers.sizeOverLifetime;
+            uSizeOverLife.enabled = true;
+            uSizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.25f),
+                new Keyframe(0.14f, 1.0f),
+                new Keyframe(0.72f, 0.75f),
+                new Keyframe(1f, 0.0f)));
+
+            var uRot = updraftEmbers.rotationOverLifetime;
+            uRot.enabled = true;
+            uRot.z = new ParticleSystem.MinMaxCurve(-3.5f, 3.5f);
+
+            var uNoise = updraftEmbers.noise;
+            uNoise.enabled = true;
+            uNoise.strength = 2.4f;
+            uNoise.frequency = 0.55f;
+            uNoise.scrollSpeed = 0.85f;
+            uNoise.quality = ParticleSystemNoiseQuality.Medium;
+
+            ConfigureStaticWallCollision(updraftEmbers, bounce: 0.22f, dampen: 0.35f, lifetimeLoss: 0.10f, radiusScale: 0.65f);
+
             var uExt = updraftEmbers.externalForces;
             uExt.enabled = false;
             var uRend = updraftGo.GetComponent<ParticleSystemRenderer>();
-            uRend.sharedMaterial = emberMaterial;
-            uRend.renderMode = ParticleSystemRenderMode.Stretch;
-            uRend.lengthScale = 2.0f;
-            uRend.velocityScale = 0.05f;
+            uRend.sharedMaterial = emberMat;
+            uRend.renderMode = ParticleSystemRenderMode.Billboard;
             uRend.shadowCastingMode = ShadowCastingMode.Off;
             uRend.receiveShadows = false;
+
+            // 3. Crackling cyan-white ionization starburst glints tying visually into the beam's lightning & freeze effect.
+            var ionGo = new GameObject("OrbitalIonSparks");
+            ionGo.transform.SetParent(transform, false);
+            ionGo.transform.position = groundPos + Vector3.up * 0.6f;
+            ionCracklingSparks = ionGo.AddComponent<ParticleSystem>();
+            ionCracklingSparks.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var iMain = ionCracklingSparks.main;
+            iMain.playOnAwake = false;
+            iMain.loop = true;
+            iMain.simulationSpace = ParticleSystemSimulationSpace.World;
+            iMain.scalingMode = ParticleSystemScalingMode.Local;
+            iMain.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+            iMain.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 1.05f);
+            iMain.startSpeed = new ParticleSystem.MinMaxCurve(8.5f, 18.5f);
+            iMain.startSize = new ParticleSystem.MinMaxCurve(0.42f, 0.96f);
+            iMain.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            iMain.gravityModifier = 0.12f;
+            iMain.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.90f, 0.99f, 1.0f, 1f),
+                new Color(0.24f, 0.86f, 1.0f, 1f));
+            iMain.maxParticles = 200;
+
+            var iEmit = ionCracklingSparks.emission;
+            iEmit.rateOverTime = 0f;
+
+            var iShape = ionCracklingSparks.shape;
+            iShape.shapeType = ParticleSystemShapeType.Cone;
+            iShape.radius = 0.65f;
+            iShape.angle = 78f;
+            iShape.rotation = new Vector3(-90f, 0f, 0f);
+
+            var iLimit = ionCracklingSparks.limitVelocityOverLifetime;
+            iLimit.enabled = true;
+            iLimit.limit = 3.5f;
+            iLimit.dampen = 0.10f;
+
+            var iColOverLife = ionCracklingSparks.colorOverLifetime;
+            iColOverLife.enabled = true;
+            var ionGrad = new Gradient();
+            ionGrad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(0.95f, 1.0f, 1.0f), 0.0f),
+                    new GradientColorKey(new Color(0.28f, 0.90f, 1.0f), 0.45f),
+                    new GradientColorKey(new Color(0.10f, 0.45f, 0.95f), 1.0f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(1.0f, 0.0f),
+                    new GradientAlphaKey(0.9f, 0.40f),
+                    new GradientAlphaKey(0.0f, 1.0f)
+                });
+            iColOverLife.color = new ParticleSystem.MinMaxGradient(ionGrad);
+
+            var iSizeOverLife = ionCracklingSparks.sizeOverLifetime;
+            iSizeOverLife.enabled = true;
+            iSizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.65f),
+                new Keyframe(0.12f, 1.15f),
+                new Keyframe(1f, 0.0f)));
+
+            var iRot = ionCracklingSparks.rotationOverLifetime;
+            iRot.enabled = true;
+            iRot.z = new ParticleSystem.MinMaxCurve(-5f, 5f);
+
+            var iNoise = ionCracklingSparks.noise;
+            iNoise.enabled = true;
+            iNoise.strength = 2.6f;
+            iNoise.frequency = 2.1f;
+            iNoise.scrollSpeed = 3.2f;
+            iNoise.quality = ParticleSystemNoiseQuality.Medium;
+
+            var iTrails = ionCracklingSparks.trails;
+            iTrails.enabled = true;
+            iTrails.ratio = 0.35f;
+            iTrails.lifetime = 0.09f;
+            iTrails.minVertexDistance = 0.14f;
+            iTrails.worldSpace = true;
+            iTrails.dieWithParticles = true;
+            iTrails.inheritParticleColor = true;
+            iTrails.widthOverTrail = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.22f),
+                new Keyframe(1f, 0.0f)));
+            var ionTrailFade = new Gradient();
+            ionTrailFade.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.2f, 0.85f, 1f), 1f) },
+                new[] { new GradientAlphaKey(0.75f, 0f), new GradientAlphaKey(0f, 1f) });
+            iTrails.colorOverTrail = new ParticleSystem.MinMaxGradient(ionTrailFade);
+
+            ConfigureStaticWallCollision(ionCracklingSparks, bounce: 0.65f, dampen: 0.15f, lifetimeLoss: 0.25f, radiusScale: 0.6f);
+
+            var iExt = ionCracklingSparks.externalForces;
+            iExt.enabled = false;
+            var iRend = ionGo.GetComponent<ParticleSystemRenderer>();
+            iRend.sharedMaterial = ionMat;
+            iRend.trailMaterial = trailMat;
+            iRend.renderMode = ParticleSystemRenderMode.Billboard;
+            iRend.shadowCastingMode = ShadowCastingMode.Off;
+            iRend.receiveShadows = false;
         }
 
         private void UpdateOrbitalChaosVisuals(float dt, float widthScale, float slamExtend, bool isCollapsing)
@@ -491,6 +778,10 @@ namespace Base.Radar
                 if (updraftEmbers != null && updraftEmbers.isPlaying)
                 {
                     updraftEmbers.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                }
+                if (ionCracklingSparks != null && ionCracklingSparks.isPlaying)
+                {
+                    ionCracklingSparks.Stop(true, ParticleSystemStopBehavior.StopEmitting);
                 }
                 return;
             }
@@ -504,23 +795,43 @@ namespace Base.Radar
                 impactBurstFired = true;
                 if (groundImpactBurst != null)
                 {
-                    groundImpactBurst.transform.position = groundPos + Vector3.up * 0.4f;
-                    groundImpactBurst.Emit(70);
+                    groundImpactBurst.transform.position = groundPos + Vector3.up * 0.45f;
+                    groundImpactBurst.Emit(115);
+                }
+                if (ionCracklingSparks != null)
+                {
+                    ionCracklingSparks.transform.position = groundPos + Vector3.up * 0.6f;
+                    ionCracklingSparks.Emit(42);
                 }
             }
 
             if (updraftEmbers != null)
             {
-                updraftEmbers.transform.position = groundPos + Vector3.up * 0.3f;
+                updraftEmbers.transform.position = groundPos + Vector3.up * 0.35f;
                 var uEmit = updraftEmbers.emission;
                 if (!isCollapsing && slamExtend >= 0.92f)
                 {
-                    uEmit.rateOverTime = 42f * power;
+                    uEmit.rateOverTime = 85f * power;
                     if (!updraftEmbers.isPlaying) updraftEmbers.Play(true);
                 }
                 else
                 {
                     uEmit.rateOverTime = 0f;
+                }
+            }
+
+            if (ionCracklingSparks != null)
+            {
+                ionCracklingSparks.transform.position = groundPos + Vector3.up * 0.6f;
+                var iEmit = ionCracklingSparks.emission;
+                if (!isCollapsing && slamExtend >= 0.92f)
+                {
+                    iEmit.rateOverTime = 42f * power;
+                    if (!ionCracklingSparks.isPlaying) ionCracklingSparks.Play(true);
+                }
+                else
+                {
+                    iEmit.rateOverTime = 0f;
                 }
             }
 
