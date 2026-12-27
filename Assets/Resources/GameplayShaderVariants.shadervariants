@@ -8,6 +8,17 @@ ShaderVariantCollection:
   m_PrefabAsset: {fileID: 0}
   m_Name: GameplayShaderVariants
   m_Shaders:
+  - first: {fileID: 4800000, guid: 93703773ecf501d4b8ec5f0715dfd744, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+      - keywords: FOG_EXP
+        passType: 0
+      - keywords: FOG_EXP2
+        passType: 0
+      - keywords: FOG_LINEAR
+        passType: 0
   - first: {fileID: 4800000, guid: 1f7285701d269404f9e0dd1caf6964ff, type: 3}
     second:
       variants:
@@ -186,4 +197,35 @@ ShaderVariantCollection:
     second:
       variants:
       - keywords: 
+        passType: 0
+  - first: {fileID: 4800000, guid: 6089ee7c51f48e944a311776bf0ee354, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+  - first: {fileID: 4800000, guid: ff1292e051afa0c4fbacc885c0e10c84, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 13
+      - keywords: FOG_EXP
+        passType: 13
+      - keywords: FOG_EXP INSTANCING_ON
+        passType: 13
+      - keywords: FOG_EXP2
+        passType: 13
+      - keywords: FOG_EXP2 INSTANCING_ON
+        passType: 13
+      - keywords: FOG_LINEAR
+        passType: 13
+      - keywords: FOG_LINEAR INSTANCING_ON
+        passType: 13
+      - keywords: INSTANCING_ON
+        passType: 13
+  - first: {fileID: 4800000, guid: 5eadb21e151840947b39836c09a0a764, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+      - keywords: INSTANCING_ON
         passType: 0

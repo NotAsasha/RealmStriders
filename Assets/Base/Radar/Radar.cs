@@ -4,6 +4,7 @@ using Player.Movement;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 namespace Base.Radar
 {
@@ -26,6 +27,11 @@ namespace Base.Radar
         [SerializeField] private NetworkObject beamPrefab;
         [SerializeField] private float mapSizeMultiplier = 25.6f;
 
+        private const float ScreenPlaneHalfSizeLocal = 5f;
+        private const float DefaultCameraHeight = 100f;
+        private const float DefaultOrthoSize = 128f;
+        private const float DefaultFarClipPlane = 120f;
+
         [Header("Strike Audio Feedback")]
         [SerializeField] private AudioSource beamAlarmSource;
         [SerializeField] private AudioClip strikeAlarmClip;
@@ -46,6 +52,12 @@ namespace Base.Radar
         private double nextRadarFrame;
         private double nextOcclusionCheck;
         private bool screenUnoccluded;
+        private float defaultOrthoSize = DefaultOrthoSize;
+        private float defaultFarClipPlane = DefaultFarClipPlane;
+        private float defaultMapSizeSign = -1f;
+        private Vector2 activeCenterXZ = Vector2.zero;
+        private float activeMapSizeMultiplier = -25.6f;
+        private bool fogSuppressedForRadar;
 
         private bool IsRadarBought => BaseManager.Instance != null &&
             (BaseManager.Instance.baseUpgrades.Value & (int)BaseUpgrades.IsRadarBought) != 0;
@@ -56,7 +68,14 @@ namespace Base.Radar
 
         private void Awake()
         {
-            if (radarCamera != null) radarCamera.enabled = false;
+            defaultMapSizeSign = mapSizeMultiplier < 0f ? -1f : 1f;
+            activeMapSizeMultiplier = mapSizeMultiplier;
+            if (radarCamera != null)
+            {
+                radarCamera.enabled = false;
+                defaultOrthoSize = radarCamera.orthographicSize > 0f ? radarCamera.orthographicSize : DefaultOrthoSize;
+                defaultFarClipPlane = radarCamera.farClipPlane > 0f ? radarCamera.farClipPlane : DefaultFarClipPlane;
+            }
             if (crosshair != null)
             {
                 var netTransform = crosshair.GetComponent<Unity.Netcode.Components.NetworkTransform>();
@@ -73,11 +92,10 @@ namespace Base.Radar
             powerGrid = BaseManager.Instance != null ? BaseManager.Instance.PowerGrid : null;
             powerGrid?.RegisterConsumer(this);
 
-            if (radarCamera != null)
-            {
-                radarCamera.transform.position = new Vector3(0f, 100f, 0f);
-                radarCamera.transform.eulerAngles = new Vector3(90f, 0f, 0f);
-            }
+            RadarMapBounds.ActiveBoundsChanged += ApplyMapBounds;
+            ApplyMapBounds(RadarMapBounds.Active);
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
 
             syncedCrosshairPos.OnValueChanged += OnCrosshairPosChanged;
             if (crosshair != null)
@@ -88,6 +106,10 @@ namespace Base.Radar
 
         public override void OnNetworkDespawn()
         {
+            RadarMapBounds.ActiveBoundsChanged -= ApplyMapBounds;
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            RestoreRadarFog();
             if (radarCamera != null) radarCamera.enabled = false;
             viewerCamera = null;
             syncedCrosshairPos.OnValueChanged -= OnCrosshairPosChanged;
@@ -97,6 +119,9 @@ namespace Base.Radar
 
         private void OnDisable()
         {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            RestoreRadarFog();
             if (radarCamera != null) radarCamera.enabled = false;
             nextRadarFrame = 0;
             nextOcclusionCheck = 0;
@@ -193,7 +218,10 @@ namespace Base.Radar
             powerGrid.ConsumeInstantChargeServer(shotCost);
 
             Vector2 targetPos = syncedCrosshairPos.Value;
-            Vector3 spawnPos = new(targetPos.x * mapSizeMultiplier, 100f, targetPos.y * mapSizeMultiplier);
+            Vector3 spawnPos = new(
+                activeCenterXZ.x + targetPos.x * activeMapSizeMultiplier,
+                DefaultCameraHeight,
+                activeCenterXZ.y + targetPos.y * activeMapSizeMultiplier);
 
             beam = Instantiate(beamPrefab, spawnPos, Quaternion.identity);
             beam.Spawn();
@@ -301,6 +329,59 @@ namespace Base.Radar
         public void OnPowerStateChanged(bool powered)
         {
             isPowered = powered;
+        }
+
+        private void OnBeginCameraRendering(ScriptableRenderContext context, Camera cam)
+        {
+            if (cam == null || cam != radarCamera) return;
+            if (RenderSettings.fog)
+            {
+                RenderSettings.fog = false;
+                fogSuppressedForRadar = true;
+            }
+        }
+
+        private void OnEndCameraRendering(ScriptableRenderContext context, Camera cam)
+        {
+            if (cam == null || cam != radarCamera) return;
+            RestoreRadarFog();
+        }
+
+        private void RestoreRadarFog()
+        {
+            if (fogSuppressedForRadar)
+            {
+                RenderSettings.fog = true;
+                fogSuppressedForRadar = false;
+            }
+        }
+
+        private void ApplyMapBounds(RadarMapBounds bounds)
+        {
+            if (bounds != null)
+            {
+                activeCenterXZ = bounds.CenterXZ;
+                activeMapSizeMultiplier = defaultMapSizeSign * (bounds.HalfExtent / ScreenPlaneHalfSizeLocal);
+                if (radarCamera != null)
+                {
+                    radarCamera.transform.position = new Vector3(bounds.CenterXZ.x, bounds.CameraHeight, bounds.CenterXZ.y);
+                    radarCamera.transform.eulerAngles = new Vector3(90f, 0f, 0f);
+                    radarCamera.orthographicSize = bounds.HalfExtent;
+                    radarCamera.farClipPlane = bounds.FarClipPlane;
+                }
+            }
+            else
+            {
+                activeCenterXZ = Vector2.zero;
+                activeMapSizeMultiplier = mapSizeMultiplier;
+                if (radarCamera != null)
+                {
+                    radarCamera.transform.position = new Vector3(0f, DefaultCameraHeight, 0f);
+                    radarCamera.transform.eulerAngles = new Vector3(90f, 0f, 0f);
+                    radarCamera.orthographicSize = defaultOrthoSize;
+                    radarCamera.farClipPlane = defaultFarClipPlane;
+                }
+            }
         }
     }
 }
