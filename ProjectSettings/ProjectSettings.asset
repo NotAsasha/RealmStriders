@@ -166,7 +166,6 @@ PlayerSettings:
   - {fileID: -944628639613478452, guid: 828497b2da6bde74f9582b7ef8aa8b74, type: 3}
   - {fileID: 11400000, guid: 3a98cbcbc4aac7a4691a87b8f0dd7a48, type: 2}
   - {fileID: 11400000, guid: 6f822de6c5511994f9f94a2454af45e1, type: 2}
-  - {fileID: 11400000, guid: 44922e0e48eecc245bec8d3b049f0661, type: 2}
   metroInputSource: 0
   wsaTransparentSwapchain: 0
   xboxOneDisableKinectGpuReservation: 1
@@ -186,15 +185,15 @@ PlayerSettings:
   androidMaxAspectRatio: 2.1
   androidMinAspectRatio: 1
   applicationIdentifier:
-    Android: com.UnityTechnologies.com.unity.template.urpblank
-    Standalone: com.Unity-Technologies.com.unity.template.urp-blank
-    iPhone: com.Unity-Technologies.com.unity.template.urp-blank
+    Android: com.NotAGames.RealmStriders
+    Standalone: com.NotAGames.RealmStriders
+    iPhone: com.NotAGames.RealmStriders
   buildNumber:
     Standalone: 0
     VisionOS: 0
     iPhone: 0
     tvOS: 0
-  overrideDefaultApplicationIdentifier: 1
+  overrideDefaultApplicationIdentifier: 0
   AndroidBundleVersionCode: 1
   AndroidMinSdkVersion: 26
   AndroidTargetSdkVersion: 0
@@ -899,7 +898,8 @@ PlayerSettings:
     tvOS: UNITY_POST_PROCESSING_STACK_V2
   additionalCompilerArguments: {}
   platformArchitecture: {}
-  scriptingBackend: {}
+  scriptingBackend:
+    Standalone: 1
   il2cppCompilerConfiguration: {}
   il2cppCodeGeneration: {}
   il2cppLTOMode: {}

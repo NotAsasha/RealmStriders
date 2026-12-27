@@ -45,10 +45,10 @@ A player who dies becomes a spectator until the mission ends. The rest of the
 team can continue. If every player dies, the mission ends automatically and
 the team rating decreases by one.
 
-Each capture produces an `EnemyCage`. If the team does not return to the
-base, the cages and the mission result are lost. Ending the mission removes
-enemies, players and items left in the mission zone. Items and cages brought
-into the base survive cleanup.
+Each capture produces an `EnemyCage`. Ending the mission removes enemies,
+players and items left in the mission zone. Items and cages already brought
+into the base survive cleanup even if the team fails to return or wipes; any
+cages left in the mission zone and the mission result are lost.
 
 Progress saves automatically after a mission completes. Manual saving is
 available between missions.

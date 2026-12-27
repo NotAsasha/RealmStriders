@@ -54,6 +54,18 @@ namespace Game.Rendering.Editor
                 Add(generated, "Assets/Base/Misc/billiard/BilliardLamp/VolumetricLightBeam.shader", PassType.Normal);
                 Add(generated, "Assets/Base/Misc/billiard/BilliardLamp/VolumetricDustMotes.shader", PassType.Normal);
 
+                AddOrbitalVariants(generated, "Assets/Scenes/Christmas/Shaders/ChristmasIce.shader");
+                Add(generated, "Assets/Scenes/Christmas/Shaders/ChristmasAurora.shader", PassType.Normal);
+                Add(generated, "Assets/Scenes/Christmas/Shaders/ChristmasAurora.shader", PassType.Normal, "INSTANCING_ON");
+                Add(generated, "Assets/Scenes/Christmas/Shaders/ChristmasSky.shader", PassType.Normal);
+                foreach (string fogKeyword in new[] { null, "FOG_LINEAR", "FOG_EXP", "FOG_EXP2" })
+                {
+                    if (fogKeyword == null)
+                        Add(generated, "Assets/Scenes/Christmas/Shaders/ChristmasSnowParticle.shader", PassType.Normal);
+                    else
+                        Add(generated, "Assets/Scenes/Christmas/Shaders/ChristmasSnowParticle.shader", PassType.Normal, fogKeyword);
+                }
+
                 const string fogPath = "Assets/Shaders/VolumetricFox.shader";
                 Add(generated, fogPath, PassType.Normal);
                 Add(generated, fogPath, PassType.Normal, "_MAIN_LIGHT_SHADOWS");

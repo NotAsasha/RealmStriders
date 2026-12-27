@@ -38,10 +38,9 @@ disconnect. Cleanup blocks mission selection, startup and manual saves. The
 rating check uses `baseRadius` around `spawnPoint` at closure. An early return
 with a survivor and outstanding targets keeps the rating. If nobody is alive
 at the base, the team loses one point, down to a minimum of zero. Item cleanup
-and save snapshots use position alone. A cage already delivered can therefore
-survive even if the last living player later dies outside the base. The
-[design rule](GAME_DESIGN.md#mission-success-and-failure) calls for losing
-the cages when the team fails to return. Cleanup promotes
+and save snapshots use position alone, so any item or cage already delivered
+to the base survives even if the last living player later dies outside the
+base. Cleanup promotes
 returned scene items to runtime NetworkObjects while preserving held inventory
 identities, unloads the scene, revives players and saves progression.
 `ItemReturnZone` separately returns items that fall below the lobby to the
