@@ -14,16 +14,20 @@
 # Textures asset
 /[Ww]orld[Mm]aterialsFree/
 /[Aa]ssets/[Ww]orld[Mm]aterialsFree/
-# Unity Lightmaps & Adaptive Probe Volumes
+# Unity Baked Lighting (Lightmaps, Reflection Probes & Adaptive Probe Volumes)
 /[Aa]ssets/**/*[Ll]ightmap*
 /[Aa]ssets/**/*[Ll]ighting[Dd]ata.asset
+/[Aa]ssets/**/*[Ll]ighting[Dd]ata.asset.meta
+/[Aa]ssets/**/*[Rr]eflection[Pp]robe-*.exr
+/[Aa]ssets/**/*[Rr]eflection[Pp]robe-*.exr.meta
+/[Aa]ssets/**/*[Rr]eflection[Pp]robe-*.png
+/[Aa]ssets/**/*[Rr]eflection[Pp]robe-*.png.meta
 /[Aa]ssets/**/*.CellData.bytes
 /[Aa]ssets/**/*.CellOptionalData.bytes
 /[Aa]ssets/**/*.CellSupportData.bytes
 /[Aa]ssets/**/*.CellBricksData.bytes
 /[Aa]ssets/**/*.CellSharedData.bytes
 /[Aa]ssets/**/*.CellProbeOcclusionData.bytes
-/[Aa]ssets/**/*[Ll]ighting[Dd]ata.asset.meta
 /[Aa]ssets/**/*.CellData.bytes.meta
 /[Aa]ssets/**/*.CellOptionalData.bytes.meta
 /[Aa]ssets/**/*.CellSupportData.bytes.meta
@@ -31,18 +35,6 @@
 /[Aa]ssets/**/*.CellSharedData.bytes.meta
 /[Aa]ssets/**/*.CellProbeOcclusionData.bytes.meta
 /[Aa]ssets/**/ProbeVolume*
-
-# Generated Casino art reviews and bake reports
-/tools/casino-art/**/*.png
-/tools/casino-art/**/asset-report.json
-/tools/casino-art/**/export-report.json
-/tools/casino-art/**/validation-report.json
-/tools/casino-art/**/preservation-audit.json
-/tools/casino-art/**/structural-review.json
-/tools/casino-art/**/summary.json
-/tools/casino-art/**/unity-lighting-report.json
-/tools/casino-art/**/lamp-*-report.json
-/tools/casino-art/**/source-state.json
 
 # MemoryCaptures can get excessive in size.
 # They also could contain extremely sensitive data
@@ -69,6 +61,7 @@ ExportedObj/
 *.csproj
 *.unityproj
 *.sln
+*.slnx
 *.suo
 *.tmp
 *.user
@@ -78,14 +71,6 @@ ExportedObj/
 *.svd
 *.pdb
 *.mdb
-*.bytes
-*.asset
-!Assets/Settings/URP-Radar-Renderer.asset
-!Assets/Enviroment/FieldEnvironmentMeshes.asset
-!Assets/Plugins/SteamAudio/**/*.asset
-!Assets/Scenes/Casino/Audio/*.asset
-!Assets/Base/Shop/ClassicShopFont.asset
-*.exr
 *.opendb
 *.VC.db
 .vsconfig
@@ -114,5 +99,6 @@ crashlytics-build.properties
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
 
-# Local secrets
+# Local secrets & machine-specific config
 /.env.local
+/.mcp.json
