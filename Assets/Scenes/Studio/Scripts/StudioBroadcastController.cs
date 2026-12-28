@@ -27,6 +27,7 @@ namespace Game.Studio
         [SerializeField] private StudioOnAirSign[] onAirSigns;
         [SerializeField] private StudioHangingWall[] hangingWalls;
         [SerializeField] private Transform[] stageLureSpeakers;
+        [SerializeField] private StudioBroadcastLighting broadcastLighting;
 
         [Header("ON AIR Enemy Lure")]
         [SerializeField, Min(1f)] private float broadcastLureInterval = 6.5f;
@@ -57,10 +58,36 @@ namespace Game.Studio
             NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Server);
 
+        private readonly NetworkVariable<double> phaseEndServerTimeNet = new(
+            0d,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
         public bool IsOnAir => IsSpawned && isOnAirNet.Value;
         public int ActiveWallGroup => activeWallGroupNet.Value;
 
+        public bool HasMissionStarted
+        {
+            get
+            {
+                GameManager gm = GameManager.Instance;
+                return gm == null || !gm.IsSpawned || gm.hasStartedMission.Value;
+            }
+        }
+
+        public float PhaseSecondsRemaining
+        {
+            get
+            {
+                if (!IsSpawned || NetworkManager == null) return 0f;
+                double endTime = phaseEndServerTimeNet.Value;
+                if (endTime <= 0d) return 0f;
+                return Mathf.Max(0f, (float)(endTime - NetworkManager.ServerTime.Time));
+            }
+        }
+
         private float phaseTimerRemaining;
+        private bool deadlineSyncedAfterMissionStart;
         private float nextBroadcastLureTime;
         private Collider[] overlapBuffer = new Collider[32];
         private readonly HashSet<Enemy.Enemy> luredEnemiesBuffer = new();
@@ -87,6 +114,14 @@ namespace Game.Studio
                 isOnAirNet.Value = false;
                 activeWallGroupNet.Value = 0;
                 phaseTimerRemaining = Random.Range(initialDelayRange.x, initialDelayRange.y);
+                deadlineSyncedAfterMissionStart = false;
+                phaseEndServerTimeNet.Value = HasMissionStarted
+                    ? NetworkManager.ServerTime.Time + phaseTimerRemaining
+                    : 0d;
+                if (HasMissionStarted)
+                {
+                    deadlineSyncedAfterMissionStart = true;
+                }
             }
 
             ApplyPresentation(isOnAirNet.Value, activeWallGroupNet.Value, instant: true);
@@ -106,6 +141,12 @@ namespace Game.Studio
 
             GameManager gm = GameManager.Instance;
             if (gm != null && gm.IsSpawned && !gm.hasStartedMission.Value) return;
+
+            if (!deadlineSyncedAfterMissionStart)
+            {
+                deadlineSyncedAfterMissionStart = true;
+                SyncPhaseDeadlineServer();
+            }
 
             phaseTimerRemaining -= Time.deltaTime;
             if (phaseTimerRemaining <= 0f)
@@ -144,6 +185,7 @@ namespace Game.Studio
             else
             {
                 phaseTimerRemaining = Mathf.Max(phaseTimerRemaining, 0f) + buttonDelayExtensionSeconds;
+                SyncPhaseDeadlineServer();
                 PlayControlRoomCutCueClientRpc();
             }
         }
@@ -153,6 +195,7 @@ namespace Game.Studio
             activeWallGroupNet.Value = (activeWallGroupNet.Value + 1) % 2;
             isOnAirNet.Value = true;
             phaseTimerRemaining = Random.Range(onAirDurationRange.x, onAirDurationRange.y);
+            SyncPhaseDeadlineServer();
             nextBroadcastLureTime = Time.time + 2.0f;
             PlayBroadcastTransitionClientRpc(true);
         }
@@ -161,7 +204,14 @@ namespace Game.Studio
         {
             isOnAirNet.Value = false;
             phaseTimerRemaining = Random.Range(offAirDurationRange.x, offAirDurationRange.y);
+            SyncPhaseDeadlineServer();
             PlayBroadcastTransitionClientRpc(false);
+        }
+
+        private void SyncPhaseDeadlineServer()
+        {
+            if (!IsServer || NetworkManager == null) return;
+            phaseEndServerTimeNet.Value = NetworkManager.ServerTime.Time + Mathf.Max(0f, phaseTimerRemaining);
         }
 
         private void TriggerStageSpeakerLureServer()
@@ -246,6 +296,11 @@ namespace Game.Studio
                     bool shouldLower = onAir && wall.WallGroup == wallGroup;
                     wall.SetLowered(shouldLower, instant);
                 }
+            }
+
+            if (broadcastLighting != null)
+            {
+                broadcastLighting.SetOnAir(onAir, instant);
             }
 
             if (onAir)

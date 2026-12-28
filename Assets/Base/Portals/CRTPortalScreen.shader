@@ -14,12 +14,12 @@ Shader "ProjectPortal/CRTPortalScreen"
     {
         Tags
         {
-            "RenderType" = "Transparent"
-            "Queue" = "Transparent-50"
+            "RenderType" = "Opaque"
+            "Queue" = "Geometry+450"
             "RenderPipeline" = "UniversalPipeline"
         }
 
-        Blend SrcAlpha OneMinusSrcAlpha
+        Blend Off
         ZWrite On
         ZTest LEqual
         Cull Off
@@ -27,6 +27,7 @@ Shader "ProjectPortal/CRTPortalScreen"
         Pass
         {
             Name "CRTPortalPass"
+            Tags { "LightMode" = "UniversalForward" }
 
             HLSLPROGRAM
             #pragma vertex Vert
@@ -74,7 +75,8 @@ Shader "ProjectPortal/CRTPortalScreen"
                 if (_Progress <= 0.0001)
                 {
                     float2 directScreenUV = input.screenPos.xy / max(input.screenPos.w, 0.00001);
-                    return SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, directScreenUV);
+                    half4 portalSample = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, directScreenUV);
+                    return half4(portalSample.rgb, 1.0);
                 }
 
                 // Fully closed idle state: clean black portal screen
@@ -167,6 +169,86 @@ Shader "ProjectPortal/CRTPortalScreen"
                 }
 
                 return half4(finalColor, 1.0);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+
+            ZWrite On
+            ColorMask R
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex DepthVert
+            #pragma fragment DepthFrag
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            struct DepthAttributes
+            {
+                float4 positionOS : POSITION;
+            };
+
+            struct DepthVaryings
+            {
+                float4 positionCS : SV_POSITION;
+            };
+
+            DepthVaryings DepthVert(DepthAttributes input)
+            {
+                DepthVaryings output;
+                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                return output;
+            }
+
+            half DepthFrag(DepthVaryings input) : SV_Target
+            {
+                return input.positionCS.z;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+
+            ZWrite On
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex DepthNormalsVert
+            #pragma fragment DepthNormalsFrag
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            struct DepthNormalsAttributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+            };
+
+            struct DepthNormalsVaryings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 normalWS : TEXCOORD0;
+            };
+
+            DepthNormalsVaryings DepthNormalsVert(DepthNormalsAttributes input)
+            {
+                DepthNormalsVaryings output;
+                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                return output;
+            }
+
+            half4 DepthNormalsFrag(DepthNormalsVaryings input) : SV_Target
+            {
+                return half4(NormalizeNormalPerPixel(input.normalWS), 0.0);
             }
             ENDHLSL
         }

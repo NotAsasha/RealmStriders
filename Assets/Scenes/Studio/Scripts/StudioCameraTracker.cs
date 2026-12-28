@@ -32,6 +32,10 @@ namespace Game.Studio
         [Tooltip("MeshRenderer of the red REC Indicator bulb.")]
         [SerializeField] private Renderer indicatorRenderer;
         [SerializeField, Min(0)] private int indicatorMaterialIndex;
+        [Tooltip("Optional realtime crimson Point Light mounted at the Tally Light bulb.")]
+        [SerializeField] private Light tallyGlowLight;
+        [Tooltip("Optional additive glow halo mesh around the Tally Light bulb.")]
+        [SerializeField] private Renderer tallyHaloRenderer;
 
         [Header("Detection & Motion")]
         [SerializeField, Min(2f)] private float detectionRange = 18f;
@@ -47,10 +51,13 @@ namespace Game.Studio
         [SerializeField] private Color indicatorOffBase = new(0.18f, 0.02f, 0.02f, 1f);
         [SerializeField] private Color indicatorOffEmission = new(0.04f, 0.005f, 0.005f, 1f);
         [SerializeField] private Color indicatorOnBase = new(0.95f, 0.06f, 0.05f, 1f);
-        [SerializeField, ColorUsage(false, true)] private Color indicatorOnEmission = new(3.5f, 0.18f, 0.12f, 1f);
+        [SerializeField, ColorUsage(false, true)] private Color indicatorOnEmission = new(4.8f, 0.22f, 0.14f, 1f);
+        [SerializeField, ColorUsage(true, true)] private Color tallyHaloOnColor = new(2.4f, 0.14f, 0.09f, 0.85f);
         [SerializeField, Min(0.1f)] private float idleBlinkPeriod = 1.6f;
+        [SerializeField, Min(0.05f)] private float onAirIdleBlinkPeriod = 0.55f;
         [SerializeField, Min(0.05f)] private float enemyBlinkPeriod = 0.24f;
         [SerializeField, Min(0.05f)] private float onAirAlertBlinkPeriod = 0.13f;
+        [SerializeField, Range(1f, 3f)] private float alertLightIntensityMultiplier = 1.75f;
 
         [Header("ON AIR Player Alert & Lure")]
         [SerializeField, Min(0.25f)] private float onAirBeepInterval = 1.35f;
@@ -78,7 +85,9 @@ namespace Game.Studio
         private float nextScanTime;
         private float nextAlertBeepTime;
         private float sweepPhaseOffset;
+        private float baseTallyLightIntensity;
         private bool indicatorCurrentlyLit;
+        private bool indicatorCurrentlyBoosted;
         private bool hasAppliedIndicator;
 
         private void Awake()
@@ -86,9 +95,13 @@ namespace Game.Studio
             if (yawPivot == null) yawPivot = transform;
             if (lensOrigin == null) lensOrigin = yawPivot;
             baseLocalYaw = yawPivot.localEulerAngles.y;
+            if (tallyGlowLight != null)
+            {
+                baseTallyLightIntensity = tallyGlowLight.intensity > 0.01f ? tallyGlowLight.intensity : 6.5f;
+            }
             indicatorProps = new MaterialPropertyBlock();
             sweepPhaseOffset = Mathf.Abs(transform.position.x * 0.37f + transform.position.z * 0.53f);
-            SetIndicatorLit(false, force: true);
+            SetIndicatorLit(false, boosted: false, force: true);
         }
 
         public override void OnNetworkSpawn()
@@ -101,7 +114,7 @@ namespace Game.Studio
 
         public override void OnNetworkDespawn()
         {
-            SetIndicatorLit(false, force: true);
+            SetIndicatorLit(false, boosted: false, force: true);
         }
 
         private void Update()
@@ -250,36 +263,66 @@ namespace Game.Studio
 
         private void UpdateIndicatorBlink(TrackingState state)
         {
+            bool isOnAir = StudioBroadcastController.ActiveInstance != null && StudioBroadcastController.ActiveInstance.IsOnAir;
             bool lit;
+            bool boosted = state == TrackingState.OnAirPlayerAlert || (isOnAir && state == TrackingState.TrackingPlayer);
             switch (state)
             {
                 case TrackingState.OnAirPlayerAlert:
-                    lit = Mathf.Repeat(Time.time, onAirAlertBlinkPeriod) < onAirAlertBlinkPeriod * 0.55f;
+                    lit = Mathf.Repeat(Time.time, onAirAlertBlinkPeriod) < onAirAlertBlinkPeriod * 0.60f;
                     break;
                 case TrackingState.TrackingEnemy:
                     lit = Mathf.Repeat(Time.time, enemyBlinkPeriod) < enemyBlinkPeriod * 0.5f;
                     break;
                 case TrackingState.TrackingPlayer:
-                    lit = true; // Steady red REC light while filming a player off-air
+                    lit = true; // Steady sinister crimson Tally Light while filming a player
                     break;
                 default:
-                    lit = Mathf.Repeat(Time.time + sweepPhaseOffset, idleBlinkPeriod) < idleBlinkPeriod * 0.25f;
+                    float period = isOnAir ? onAirIdleBlinkPeriod : idleBlinkPeriod;
+                    float duty = isOnAir ? 0.55f : 0.28f;
+                    lit = Mathf.Repeat(Time.time + sweepPhaseOffset, period) < period * duty;
                     break;
             }
 
-            SetIndicatorLit(lit, force: false);
+            SetIndicatorLit(lit, boosted, force: false);
         }
 
-        private void SetIndicatorLit(bool lit, bool force)
+        private void SetIndicatorLit(bool lit, bool boosted, bool force)
         {
-            if (indicatorRenderer == null || (!force && hasAppliedIndicator && lit == indicatorCurrentlyLit)) return;
+            if (!force && hasAppliedIndicator && lit == indicatorCurrentlyLit && boosted == indicatorCurrentlyBoosted) return;
             hasAppliedIndicator = true;
             indicatorCurrentlyLit = lit;
+            indicatorCurrentlyBoosted = boosted;
 
-            indicatorRenderer.GetPropertyBlock(indicatorProps, indicatorMaterialIndex);
-            indicatorProps.SetColor(BaseColorId, lit ? indicatorOnBase : indicatorOffBase);
-            indicatorProps.SetColor(EmissionColorId, lit ? indicatorOnEmission : indicatorOffEmission);
-            indicatorRenderer.SetPropertyBlock(indicatorProps, indicatorMaterialIndex);
+            float boostMul = boosted ? alertLightIntensityMultiplier : 1f;
+
+            if (indicatorRenderer != null)
+            {
+                indicatorRenderer.GetPropertyBlock(indicatorProps, indicatorMaterialIndex);
+                indicatorProps.SetColor(BaseColorId, lit ? indicatorOnBase : indicatorOffBase);
+                indicatorProps.SetColor(EmissionColorId, lit ? indicatorOnEmission * boostMul : indicatorOffEmission);
+                indicatorRenderer.SetPropertyBlock(indicatorProps, indicatorMaterialIndex);
+            }
+
+            if (tallyGlowLight != null)
+            {
+                tallyGlowLight.enabled = lit;
+                if (lit)
+                {
+                    tallyGlowLight.intensity = baseTallyLightIntensity * boostMul;
+                }
+            }
+
+            if (tallyHaloRenderer != null)
+            {
+                tallyHaloRenderer.enabled = lit;
+                if (lit)
+                {
+                    tallyHaloRenderer.GetPropertyBlock(indicatorProps);
+                    indicatorProps.SetColor(BaseColorId, tallyHaloOnColor * boostMul);
+                    tallyHaloRenderer.SetPropertyBlock(indicatorProps);
+                }
+            }
         }
 
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
