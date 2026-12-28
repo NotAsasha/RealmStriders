@@ -1,0 +1,294 @@
+using Player;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace Game.Studio
+{
+    /// <summary>
+    /// Retro TV studio camera that scans its sector, tracks nearby entities in line of sight,
+    /// blinks its red REC indicator based on threat state, and during ON AIR emits an audible
+    /// alert beep that lures nearby enemies whenever a living player steps into its view.
+    /// </summary>
+    [DisallowMultipleComponent]
+    [RequireComponent(typeof(NetworkObject))]
+    public sealed class StudioCameraTracker : NetworkBehaviour
+    {
+        private enum TrackingState : byte
+        {
+            Idle = 0,
+            TrackingPlayer = 1,
+            TrackingEnemy = 2,
+            OnAirPlayerAlert = 3
+        }
+
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
+        [Header("Rig References")]
+        [Tooltip("Pivot transform rotated around local Y to aim the camera head.")]
+        [SerializeField] private Transform yawPivot;
+        [Tooltip("Origin point for line-of-sight checks (placed at the front lens).")]
+        [SerializeField] private Transform lensOrigin;
+        [Tooltip("MeshRenderer of the red REC Indicator bulb.")]
+        [SerializeField] private Renderer indicatorRenderer;
+        [SerializeField, Min(0)] private int indicatorMaterialIndex;
+
+        [Header("Detection & Motion")]
+        [SerializeField, Min(2f)] private float detectionRange = 18f;
+        [SerializeField, Range(15f, 180f)] private float fieldOfViewHalfAngle = 72f;
+        [SerializeField, Range(10f, 120f)] private float idleSweepHalfAngle = 42f;
+        [SerializeField, Min(0.05f)] private float idleSweepSpeed = 0.42f;
+        [SerializeField, Min(10f)] private float trackTurnSpeedDeg = 135f;
+        [SerializeField, Min(0.05f)] private float serverScanInterval = 0.16f;
+        [SerializeField] private LayerMask entityLayer = 1 << 7;
+        [SerializeField] private LayerMask occlusionLayer = 1;
+
+        [Header("Indicator Blink Presentation")]
+        [SerializeField] private Color indicatorOffBase = new(0.18f, 0.02f, 0.02f, 1f);
+        [SerializeField] private Color indicatorOffEmission = new(0.04f, 0.005f, 0.005f, 1f);
+        [SerializeField] private Color indicatorOnBase = new(0.95f, 0.06f, 0.05f, 1f);
+        [SerializeField, ColorUsage(false, true)] private Color indicatorOnEmission = new(3.5f, 0.18f, 0.12f, 1f);
+        [SerializeField, Min(0.1f)] private float idleBlinkPeriod = 1.6f;
+        [SerializeField, Min(0.05f)] private float enemyBlinkPeriod = 0.24f;
+        [SerializeField, Min(0.05f)] private float onAirAlertBlinkPeriod = 0.13f;
+
+        [Header("ON AIR Player Alert & Lure")]
+        [SerializeField, Min(0.25f)] private float onAirBeepInterval = 1.35f;
+        [SerializeField, Min(5f)] private float onAirLureRadius = 42f;
+        [SerializeField] private AudioSource alertAudioSource;
+        [Tooltip("Beep clip played when spotting a player during ON AIR (temporary placeholder can be replaced).")]
+        [SerializeField] private AudioClip onAirAlertClip;
+        [Tooltip("Optional subtle servo motor clip when turning (leave empty until authored).")]
+        [SerializeField] private AudioClip motorWhirClip;
+
+        private readonly NetworkVariable<byte> stateNet = new(
+            (byte)TrackingState.Idle,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
+        private readonly NetworkVariable<float> targetYawOffsetNet = new(
+            0f,
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+
+        private MaterialPropertyBlock indicatorProps;
+        private Collider[] scanBuffer = new Collider[24];
+        private float baseLocalYaw;
+        private float currentYawOffset;
+        private float nextScanTime;
+        private float nextAlertBeepTime;
+        private float sweepPhaseOffset;
+        private bool indicatorCurrentlyLit;
+        private bool hasAppliedIndicator;
+
+        private void Awake()
+        {
+            if (yawPivot == null) yawPivot = transform;
+            if (lensOrigin == null) lensOrigin = yawPivot;
+            baseLocalYaw = yawPivot.localEulerAngles.y;
+            indicatorProps = new MaterialPropertyBlock();
+            sweepPhaseOffset = Mathf.Abs(transform.position.x * 0.37f + transform.position.z * 0.53f);
+            SetIndicatorLit(false, force: true);
+        }
+
+        public override void OnNetworkSpawn()
+        {
+            currentYawOffset = targetYawOffsetNet.Value;
+            ApplyYaw(currentYawOffset);
+            nextScanTime = 0f;
+            nextAlertBeepTime = 0f;
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            SetIndicatorLit(false, force: true);
+        }
+
+        private void Update()
+        {
+            if (IsSpawned && IsServer && Time.time >= nextScanTime)
+            {
+                nextScanTime = Time.time + serverScanInterval;
+                EvaluateTargetsServer();
+            }
+
+            // Smooth yaw rotation locally (works in Edit/Solo preview as well as multiplayer)
+            TrackingState state = IsSpawned ? (TrackingState)stateNet.Value : TrackingState.Idle;
+            float desiredYaw = IsSpawned
+                ? targetYawOffsetNet.Value
+                : Mathf.Sin(Time.time * idleSweepSpeed + sweepPhaseOffset) * idleSweepHalfAngle;
+
+            float turnSpeed = (state == TrackingState.Idle) ? trackTurnSpeedDeg * 0.45f : trackTurnSpeedDeg;
+            currentYawOffset = Mathf.MoveTowardsAngle(currentYawOffset, desiredYaw, turnSpeed * Time.deltaTime);
+            ApplyYaw(currentYawOffset);
+
+            UpdateIndicatorBlink(state);
+        }
+
+        private void EvaluateTargetsServer()
+        {
+            bool isOnAir = StudioBroadcastController.ActiveInstance != null && StudioBroadcastController.ActiveInstance.IsOnAir;
+            Vector3 origin = lensOrigin.position;
+            Vector3 baseForward = transform.forward;
+            baseForward.y = 0f;
+            if (baseForward.sqrMagnitude < 0.0001f) baseForward = Vector3.forward;
+            baseForward.Normalize();
+
+            int count = Physics.OverlapSphereNonAlloc(origin, detectionRange, scanBuffer, entityLayer);
+            while (count == scanBuffer.Length)
+            {
+                System.Array.Resize(ref scanBuffer, scanBuffer.Length * 2);
+                count = Physics.OverlapSphereNonAlloc(origin, detectionRange, scanBuffer, entityLayer);
+            }
+
+            Transform bestEnemy = null;
+            float bestEnemyDistSq = float.PositiveInfinity;
+            Transform bestPlayer = null;
+            float bestPlayerDistSq = float.PositiveInfinity;
+
+            for (int i = 0; i < count; i++)
+            {
+                Collider col = scanBuffer[i];
+                scanBuffer[i] = null;
+                if (col == null) continue;
+
+                Entity entity = col.GetComponentInParent<Entity>();
+                if (entity == null || !entity.IsSpawned || entity.isDead.Value || entity.IsBeingCaptured) continue;
+
+                Vector3 targetPos = entity.transform.position + Vector3.up * 1.25f;
+                Vector3 toTarget = targetPos - origin;
+                float distSq = toTarget.sqrMagnitude;
+                if (distSq > detectionRange * detectionRange || distSq < 0.04f) continue;
+
+                Vector3 flatDir = new Vector3(toTarget.x, 0f, toTarget.z);
+                if (flatDir.sqrMagnitude > 0.001f)
+                {
+                    float angle = Vector3.Angle(baseForward, flatDir);
+                    if (angle > fieldOfViewHalfAngle) continue;
+                }
+
+                // Line-of-sight check against solid walls/plywood
+                float dist = Mathf.Sqrt(distSq);
+                if (Physics.Raycast(origin, toTarget / dist, dist - 0.35f, occlusionLayer, QueryTriggerInteraction.Ignore))
+                {
+                    continue;
+                }
+
+                if (entity is Enemy.Enemy)
+                {
+                    if (distSq < bestEnemyDistSq)
+                    {
+                        bestEnemyDistSq = distSq;
+                        bestEnemy = entity.transform;
+                    }
+                }
+                else if (entity is Human)
+                {
+                    if (distSq < bestPlayerDistSq)
+                    {
+                        bestPlayerDistSq = distSq;
+                        bestPlayer = entity.transform;
+                    }
+                }
+            }
+
+            TrackingState newState;
+            Transform chosenTarget;
+
+            // During ON AIR, spotting a living player is top priority: beep & lure nearby enemies!
+            if (isOnAir && bestPlayer != null)
+            {
+                newState = TrackingState.OnAirPlayerAlert;
+                chosenTarget = bestPlayer;
+                if (Time.time >= nextAlertBeepTime)
+                {
+                    nextAlertBeepTime = Time.time + onAirBeepInterval;
+                    PlayOnAirAlertBeepClientRpc();
+                    StudioBroadcastController.ActiveInstance?.LureEnemiesNearPositionServer(transform.position, onAirLureRadius);
+                }
+            }
+            else if (bestEnemy != null)
+            {
+                newState = TrackingState.TrackingEnemy;
+                chosenTarget = bestEnemy;
+            }
+            else if (bestPlayer != null)
+            {
+                newState = TrackingState.TrackingPlayer;
+                chosenTarget = bestPlayer;
+            }
+            else
+            {
+                newState = TrackingState.Idle;
+                chosenTarget = null;
+            }
+
+            stateNet.Value = (byte)newState;
+
+            if (chosenTarget != null)
+            {
+                Vector3 toT = chosenTarget.position - yawPivot.position;
+                toT.y = 0f;
+                if (toT.sqrMagnitude > 0.001f)
+                {
+                    float signedYaw = Vector3.SignedAngle(baseForward, toT.normalized, Vector3.up);
+                    targetYawOffsetNet.Value = Mathf.Clamp(signedYaw, -fieldOfViewHalfAngle, fieldOfViewHalfAngle);
+                }
+            }
+            else
+            {
+                targetYawOffsetNet.Value = Mathf.Sin(Time.time * idleSweepSpeed + sweepPhaseOffset) * idleSweepHalfAngle;
+            }
+        }
+
+        private void ApplyYaw(float yawOffset)
+        {
+            Vector3 e = yawPivot.localEulerAngles;
+            e.y = baseLocalYaw + yawOffset;
+            yawPivot.localEulerAngles = e;
+        }
+
+        private void UpdateIndicatorBlink(TrackingState state)
+        {
+            bool lit;
+            switch (state)
+            {
+                case TrackingState.OnAirPlayerAlert:
+                    lit = Mathf.Repeat(Time.time, onAirAlertBlinkPeriod) < onAirAlertBlinkPeriod * 0.55f;
+                    break;
+                case TrackingState.TrackingEnemy:
+                    lit = Mathf.Repeat(Time.time, enemyBlinkPeriod) < enemyBlinkPeriod * 0.5f;
+                    break;
+                case TrackingState.TrackingPlayer:
+                    lit = true; // Steady red REC light while filming a player off-air
+                    break;
+                default:
+                    lit = Mathf.Repeat(Time.time + sweepPhaseOffset, idleBlinkPeriod) < idleBlinkPeriod * 0.25f;
+                    break;
+            }
+
+            SetIndicatorLit(lit, force: false);
+        }
+
+        private void SetIndicatorLit(bool lit, bool force)
+        {
+            if (indicatorRenderer == null || (!force && hasAppliedIndicator && lit == indicatorCurrentlyLit)) return;
+            hasAppliedIndicator = true;
+            indicatorCurrentlyLit = lit;
+
+            indicatorRenderer.GetPropertyBlock(indicatorProps, indicatorMaterialIndex);
+            indicatorProps.SetColor(BaseColorId, lit ? indicatorOnBase : indicatorOffBase);
+            indicatorProps.SetColor(EmissionColorId, lit ? indicatorOnEmission : indicatorOffEmission);
+            indicatorRenderer.SetPropertyBlock(indicatorProps, indicatorMaterialIndex);
+        }
+
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+        private void PlayOnAirAlertBeepClientRpc()
+        {
+            if (alertAudioSource != null && onAirAlertClip != null)
+            {
+                alertAudioSource.PlayOneShot(onAirAlertClip);
+            }
+        }
+    }
+}
