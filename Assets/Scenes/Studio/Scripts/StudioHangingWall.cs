@@ -26,10 +26,13 @@ namespace Game.Studio
         [Header("Optional Audio (leave clip empty until authored)")]
         [SerializeField] private AudioSource winchAudioSource;
         [SerializeField] private AudioClip winchMoveClip;
+        [SerializeField, Range(0f, 0.25f)] private float winchPitchVariance = 0.08f;
+        [SerializeField, Range(0f, 0.25f)] private float winchMaxStaggerDelay = 0.14f;
 
         public int WallGroup => wallGroup;
 
         private bool isLowered;
+        private float baseWinchPitch = 1f;
         private float currentNormalized = 1f; // 0 = lowered, 1 = raised
         private float targetNormalized = 1f;
         private bool hasInitialized;
@@ -37,6 +40,7 @@ namespace Game.Studio
         private void Awake()
         {
             if (movingRoot == null) movingRoot = transform;
+            if (winchAudioSource != null) baseWinchPitch = winchAudioSource.pitch;
             if (!hasInitialized)
             {
                 SetLowered(false, instant: true);
@@ -116,7 +120,20 @@ namespace Game.Studio
         private void PlayWinchSound()
         {
             if (winchAudioSource == null || winchMoveClip == null) return;
-            winchAudioSource.PlayOneShot(winchMoveClip);
+
+            float pitchOffset = Random.Range(-winchPitchVariance, winchPitchVariance);
+            winchAudioSource.pitch = Mathf.Clamp(baseWinchPitch + pitchOffset, 0.35f, 1.8f);
+
+            float delay = winchMaxStaggerDelay > 0.001f ? Random.Range(0f, winchMaxStaggerDelay) : 0f;
+            if (delay > 0.005f)
+            {
+                winchAudioSource.clip = winchMoveClip;
+                winchAudioSource.PlayDelayed(delay);
+            }
+            else
+            {
+                winchAudioSource.PlayOneShot(winchMoveClip);
+            }
         }
     }
 }

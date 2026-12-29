@@ -20,8 +20,6 @@ namespace Game.Studio
         [SerializeField] private Vector2 initialDelayRange = new(24f, 38f);
         [SerializeField] private Vector2 offAirDurationRange = new(40f, 58f);
         [SerializeField] private Vector2 onAirDurationRange = new(22f, 30f);
-        [Tooltip("Seconds added to the off-air timer when the Control Room button is pressed during a quiet break.")]
-        [SerializeField, Min(5f)] private float buttonDelayExtensionSeconds = 30f;
 
         [Header("Scene References")]
         [SerializeField] private StudioOnAirSign[] onAirSigns;
@@ -35,8 +33,10 @@ namespace Game.Studio
         [SerializeField] private LayerMask entityLayer = 1 << 7;
 
         [Header("Audio Sources & Clips (assign clips when ready)")]
-        [Tooltip("2D or studio-wide AudioSource for ON AIR jingle / cut cue.")]
+        [Tooltip("Primary 3D AudioSource for ON AIR jingle / cut cue (fallback when broadcastPaAudioSources is empty).")]
         [SerializeField] private AudioSource broadcastAudioSource;
+        [Tooltip("Distributed 3D ceiling PA AudioSources across Studio wings so broadcast audio is spatialized everywhere.")]
+        [SerializeField] private AudioSource[] broadcastPaAudioSources;
         [Tooltip("Optional AudioClip played when ON AIR starts.")]
         [SerializeField] private AudioClip onAirStartJingleClip;
         [Tooltip("Optional AudioClip played when ON AIR ends or is cut by the Control Room button.")]
@@ -171,8 +171,8 @@ namespace Game.Studio
 
         /// <summary>
         /// Connected to the Director's Control Room Button (<c>Base.Interactables.Button.onInteract</c>).
-        /// Variant A: cuts an active ON AIR broadcast immediately (raising walls and silencing lures),
-        /// or extends the quiet commercial break if currently off-air.
+        /// Toggles the ON AIR broadcast immediately: stops an active broadcast (raising walls and
+        /// silencing lures), or starts ON AIR right away when currently off-air.
         /// </summary>
         public void OnControlRoomButtonPressedServer()
         {
@@ -184,14 +184,13 @@ namespace Game.Studio
             }
             else
             {
-                phaseTimerRemaining = Mathf.Max(phaseTimerRemaining, 0f) + buttonDelayExtensionSeconds;
-                SyncPhaseDeadlineServer();
-                PlayControlRoomCutCueClientRpc();
+                StartOnAirServer();
             }
         }
 
         private void StartOnAirServer()
         {
+            deadlineSyncedAfterMissionStart = true;
             activeWallGroupNet.Value = (activeWallGroupNet.Value + 1) % 2;
             isOnAirNet.Value = true;
             phaseTimerRemaining = Random.Range(onAirDurationRange.x, onAirDurationRange.y);
@@ -202,6 +201,7 @@ namespace Game.Studio
 
         private void StopOnAirServer()
         {
+            deadlineSyncedAfterMissionStart = true;
             isOnAirNet.Value = false;
             phaseTimerRemaining = Random.Range(offAirDurationRange.x, offAirDurationRange.y);
             SyncPhaseDeadlineServer();
@@ -315,39 +315,76 @@ namespace Game.Studio
 
         private void StartBroadcastLoop()
         {
-            if (broadcastAudioSource == null || onAirLoopClip == null) return;
-            if (broadcastAudioSource.isPlaying && broadcastAudioSource.clip == onAirLoopClip) return;
-            broadcastAudioSource.clip = onAirLoopClip;
-            broadcastAudioSource.loop = true;
-            broadcastAudioSource.Play();
+            if (onAirLoopClip == null) return;
+
+            if (broadcastPaAudioSources != null && broadcastPaAudioSources.Length > 0)
+            {
+                for (int i = 0; i < broadcastPaAudioSources.Length; i++)
+                {
+                    StartLoopOnSource(broadcastPaAudioSources[i]);
+                }
+                return;
+            }
+
+            StartLoopOnSource(broadcastAudioSource);
+        }
+
+        private void StartLoopOnSource(AudioSource src)
+        {
+            if (src == null) return;
+            if (src.isPlaying && src.clip == onAirLoopClip) return;
+            src.clip = onAirLoopClip;
+            src.loop = true;
+            src.Play();
         }
 
         private void StopBroadcastLoop()
         {
-            if (broadcastAudioSource != null && broadcastAudioSource.isPlaying && broadcastAudioSource.clip == onAirLoopClip)
+            if (broadcastPaAudioSources != null && broadcastPaAudioSources.Length > 0)
             {
-                broadcastAudioSource.Stop();
+                for (int i = 0; i < broadcastPaAudioSources.Length; i++)
+                {
+                    StopLoopOnSource(broadcastPaAudioSources[i]);
+                }
+            }
+
+            StopLoopOnSource(broadcastAudioSource);
+        }
+
+        private void StopLoopOnSource(AudioSource src)
+        {
+            if (src != null && src.isPlaying && src.clip == onAirLoopClip)
+            {
+                src.Stop();
             }
         }
 
-        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
-        private void PlayBroadcastTransitionClientRpc(bool startedOnAir)
+        private void PlayBroadcastOneShot(AudioClip clip)
         {
-            if (broadcastAudioSource == null) return;
-            AudioClip clip = startedOnAir ? onAirStartJingleClip : onAirStopClip;
-            if (clip != null)
+            if (clip == null) return;
+
+            if (broadcastPaAudioSources != null && broadcastPaAudioSources.Length > 0)
+            {
+                for (int i = 0; i < broadcastPaAudioSources.Length; i++)
+                {
+                    if (broadcastPaAudioSources[i] != null)
+                    {
+                        broadcastPaAudioSources[i].PlayOneShot(clip);
+                    }
+                }
+                return;
+            }
+
+            if (broadcastAudioSource != null)
             {
                 broadcastAudioSource.PlayOneShot(clip);
             }
         }
 
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
-        private void PlayControlRoomCutCueClientRpc()
+        private void PlayBroadcastTransitionClientRpc(bool startedOnAir)
         {
-            if (broadcastAudioSource != null && onAirStopClip != null)
-            {
-                broadcastAudioSource.PlayOneShot(onAirStopClip);
-            }
+            PlayBroadcastOneShot(startedOnAir ? onAirStartJingleClip : onAirStopClip);
         }
 
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]

@@ -93,6 +93,8 @@ namespace Portals
         private static readonly int ProgressPropertyId = Shader.PropertyToID("_Progress");
         private Coroutine transitionRoutine;
         private float currentProgress = 0f;
+        private Material runtimeMatA;
+        private Material runtimeMatB;
 
         public bool IsPortalOpen => isPortalOpen;
         public float CurrentProgress => currentProgress;
@@ -120,6 +122,7 @@ namespace Portals
             }
 
             CacheRenderers();
+            EnsureRuntimeMaterials();
         }
 
         private void OnEnable()
@@ -152,9 +155,11 @@ namespace Portals
         public override void OnDestroy()
         {
             base.OnDestroy();
+            if (Instance == this) Instance = null;
             SettingsFile.OnSettingsChanged -= ApplyQualitySettings;
 
             ReleaseCameraTextures();
+            ReleaseRuntimeMaterials();
         }
 
         public override void OnNetworkSpawn()
@@ -190,6 +195,10 @@ namespace Portals
         private void Update()
         {
             TryRegisterPowerGrid();
+            if (isPortalOpen)
+            {
+                EnsurePortalBindings();
+            }
         }
 
         private void TryRegisterPowerGrid()
@@ -225,11 +234,13 @@ namespace Portals
 
         private void ApplyConfig(PortalQualityConfig config)
         {
+            EnsureRuntimeMaterials();
+
             int width = Mathf.Max(256, Mathf.RoundToInt(Screen.width * config.resolutionScale));
             int height = Mathf.Max(256, Mathf.RoundToInt(Screen.height * config.resolutionScale));
 
-            SetupPortalCamera(cameraA, cameraMatA, width, height, "PortalRT_A", config);
-            SetupPortalCamera(cameraB, cameraMatB, width, height, "PortalRT_B", config);
+            SetupPortalCamera(cameraA, runtimeMatA != null ? runtimeMatA : cameraMatA, width, height, "PortalRT_A", config);
+            SetupPortalCamera(cameraB, runtimeMatB != null ? runtimeMatB : cameraMatB, width, height, "PortalRT_B", config);
         }
 
         private void SetupPortalCamera(Camera cam, Material mat, int width, int height, string rtName, PortalQualityConfig config)
@@ -241,7 +252,8 @@ namespace Portals
             // and skips redundant fullscreen volumetric/painterly passes on the portal RT.
             cam.cameraType = CameraType.Reflection;
 
-            if (cam.targetTexture == null || cam.targetTexture.width != width || cam.targetTexture.height != height)
+            if (cam.targetTexture == null || !cam.targetTexture.IsCreated() ||
+                cam.targetTexture.width != width || cam.targetTexture.height != height)
             {
                 if (cam.targetTexture != null)
                 {
@@ -258,7 +270,11 @@ namespace Portals
                 // Allocate during setup rather than on the first portal-opening frame.
                 rt.Create();
                 cam.targetTexture = rt;
-                if (mat != null) mat.mainTexture = rt;
+            }
+
+            if (mat != null && mat.mainTexture != cam.targetTexture)
+            {
+                mat.mainTexture = cam.targetTexture;
             }
 
             if (cam.farClipPlane > 250f)
@@ -301,6 +317,86 @@ namespace Portals
                 cameraB.targetTexture = null;
             }
         }
+        private void ReleaseRuntimeMaterials()
+        {
+            if (runtimeMatA != null)
+            {
+                Destroy(runtimeMatA);
+                runtimeMatA = null;
+            }
+
+            if (runtimeMatB != null)
+            {
+                Destroy(runtimeMatB);
+                runtimeMatB = null;
+            }
+        }
+
+        private void EnsureRuntimeMaterials()
+        {
+            CacheRenderers();
+
+            if (runtimeMatA == null && cameraMatA != null)
+            {
+                runtimeMatA = new Material(cameraMatA)
+                {
+                    name = $"{cameraMatA.name} (Runtime)"
+                };
+            }
+
+            if (runtimeMatB == null && cameraMatB != null)
+            {
+                runtimeMatB = new Material(cameraMatB)
+                {
+                    name = $"{cameraMatB.name} (Runtime)"
+                };
+            }
+
+            if (portalRenderers == null) return;
+
+            for (int i = 0; i < portalRenderers.Length; i++)
+            {
+                MeshRenderer renderer = portalRenderers[i];
+                if (renderer == null) continue;
+
+                Material shared = renderer.sharedMaterial;
+                if (runtimeMatA != null && shared == cameraMatA)
+                {
+                    renderer.sharedMaterial = runtimeMatA;
+                }
+                else if (runtimeMatB != null && shared == cameraMatB)
+                {
+                    renderer.sharedMaterial = runtimeMatB;
+                }
+            }
+        }
+
+        private void EnsurePortalBindings()
+        {
+            bool needsRebuild =
+                (cameraA != null && (cameraA.targetTexture == null || !cameraA.targetTexture.IsCreated())) ||
+                (cameraB != null && (cameraB.targetTexture == null || !cameraB.targetTexture.IsCreated()));
+
+            if (needsRebuild)
+            {
+                ApplyQualitySettings();
+                return;
+            }
+
+            EnsureRuntimeMaterials();
+
+            Material matA = runtimeMatA != null ? runtimeMatA : cameraMatA;
+            if (cameraA != null && matA != null && matA.mainTexture != cameraA.targetTexture)
+            {
+                matA.mainTexture = cameraA.targetTexture;
+            }
+
+            Material matB = runtimeMatB != null ? runtimeMatB : cameraMatB;
+            if (cameraB != null && matB != null && matB.mainTexture != cameraB.targetTexture)
+            {
+                matB.mainTexture = cameraB.targetTexture;
+            }
+        }
 	
         public void ChangeState(bool isStarted, bool instant = false)
         {
@@ -313,6 +409,10 @@ namespace Portals
                 }
 
                 isPortalOpen = isStarted;
+                if (isStarted)
+                {
+                    EnsurePortalBindings();
+                }
                 SetProgress(isStarted ? 0f : 1f);
                 portalParent?.SetActive(isStarted);
                 return;
@@ -371,6 +471,7 @@ namespace Portals
             // When opening, ensure portal hierarchy is active so renderers draw the animation
             if (targetProgress < 0.5f)
             {
+                EnsurePortalBindings();
                 portalParent?.SetActive(true);
             }
 
@@ -429,8 +530,10 @@ namespace Portals
             }
             else
             {
-                if (cameraMatA != null) cameraMatA.SetFloat(ProgressPropertyId, currentProgress);
-                if (cameraMatB != null) cameraMatB.SetFloat(ProgressPropertyId, currentProgress);
+                Material matA = runtimeMatA != null ? runtimeMatA : cameraMatA;
+                Material matB = runtimeMatB != null ? runtimeMatB : cameraMatB;
+                if (matA != null) matA.SetFloat(ProgressPropertyId, currentProgress);
+                if (matB != null) matB.SetFloat(ProgressPropertyId, currentProgress);
             }
         }
 

@@ -11,13 +11,56 @@ using UnityEngine.Rendering.Universal;
 /// Unified URP Render Graph feature that combines:
 /// 1) An optional half-resolution enemy censor mask pass (skipped at 0 ms when no awake
 ///    <see cref="EnemyCensorTarget"/> is inside the camera frustum).
-/// 2) A single fullscreen CRT / edge-dither / enemy-proximity-dread composite pass that applies
-///    both enemy censorship and camera stylization in one color read/write.
+/// 2) A single fullscreen CRT / NTSC VHS / edge-dither / enemy-proximity-dread / temporal
+///    death-datamosh composite pass.
 /// Supports quality-tier controls (<see cref="maskResolutionScale"/>, <see cref="enableCensorEdgeBleed"/>,
-/// and <see cref="liteMode"/> for Performant tier).
+/// and <see cref="liteMode"/> for Performant tier) as well as the user's streamer-friendly Film Grain toggle.
 /// </summary>
 public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
 {
+    private static bool filmGrainEnabled = true;
+    private static float deathMoshStartTime = -999f;
+    private static float deathMoshDuration = 3.15f;
+    private static int deathMoshGeneration;
+
+    public static bool FilmGrainEnabled => filmGrainEnabled;
+
+    public static void SetFilmGrainEnabled(bool enabled)
+    {
+        filmGrainEnabled = enabled;
+    }
+
+    public static void TriggerDeathDatamosh(float duration = 3.15f)
+    {
+        deathMoshStartTime = Time.unscaledTime;
+        deathMoshDuration = Mathf.Max(0.4f, duration);
+        deathMoshGeneration++;
+    }
+
+    public static void ResetDeathDatamosh()
+    {
+        deathMoshStartTime = -999f;
+        deathMoshGeneration++;
+    }
+
+    public static float CurrentDeathDatamosh
+    {
+        get
+        {
+            if (deathMoshStartTime < 0f) return 0f;
+            float elapsed = Time.unscaledTime - deathMoshStartTime;
+            if (elapsed < 0f || elapsed >= deathMoshDuration) return 0f;
+
+            // Punchy I-frame drop attack -> sustained P-frame macroblock melt -> smooth spectator handoff release
+            float attack = Mathf.Clamp01(elapsed / 0.10f);
+            float releaseStart = deathMoshDuration * 0.72f;
+            float release = elapsed > releaseStart
+                ? 1f - Mathf.SmoothStep(0f, 1f, (elapsed - releaseStart) / Mathf.Max(deathMoshDuration - releaseStart, 0.05f))
+                : 1f;
+            return Mathf.Clamp01(attack * release);
+        }
+    }
+
     [Header("Materials")]
     [SerializeField] private Material passMaterial;
     [SerializeField] private Material censorMaskMaterial;
@@ -43,6 +86,8 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
     [Header("Editor Preview")]
     [Tooltip("Preview enemy proximity dread in Edit Mode / Scene View (0 = use real enemy distance).")]
     [SerializeField, Range(0f, 1f)] private float editorPreviewDread = 0f;
+    [Tooltip("Preview temporal death datamoshing in Edit Mode / Scene View (0 = off).")]
+    [SerializeField, Range(0f, 1f)] private float editorPreviewDatamosh = 0f;
 
     private EnemyCensorMaskPass censorMaskPass;
     private UnifiedGrungeHorrorPass horrorPass;
@@ -64,6 +109,12 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
         lastEvalTime = -1f;
     }
 
+    protected override void Dispose(bool disposing)
+    {
+        horrorPass?.Dispose();
+        base.Dispose(disposing);
+    }
+
     public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
     {
         if (horrorPass == null || censorMaskPass == null || passMaterial == null)
@@ -82,11 +133,12 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
             return;
 
         float dread = ComputeDreadForCamera(cameraData);
+        float deathMosh = ComputeDeathDatamosh(cameraData, out float deathMoshElapsed, out int moshGen);
         bool hasVisibleCensor = censorMaskMaterial != null &&
                                 EnemyCensorRegistry.HasVisibleTarget(cameraData.camera);
 
-        // On Performant (Lite) tier, skip the entire pass at 0 ms when calm and no censored enemy is in view.
-        if (liteMode && !hasVisibleCensor && dread <= 0.02f)
+        // On Performant (Lite) tier, skip the entire pass at 0 ms when calm, alive, and no censored enemy is in view.
+        if (liteMode && !hasVisibleCensor && dread <= 0.02f && deathMosh <= 0.001f)
             return;
 
         float heartbeat = ComputeHeartbeatPulse(dread);
@@ -108,9 +160,41 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
             enableCensorEdgeBleed && !liteMode,
             liteMode,
             dread,
-            heartbeat);
+            heartbeat,
+            filmGrainEnabled ? 1f : 0f,
+            deathMosh,
+            deathMoshElapsed,
+            moshGen);
 
         renderer.EnqueuePass(horrorPass);
+    }
+
+    private float ComputeDeathDatamosh(CameraData cameraData, out float elapsed, out int generation)
+    {
+        if (!Application.isPlaying)
+        {
+            if (editorPreviewDatamosh > 0.001f)
+            {
+                elapsed = Mathf.Repeat(Time.realtimeSinceStartup, 3.0f);
+                generation = -1;
+                return editorPreviewDatamosh;
+            }
+            elapsed = 0f;
+            generation = 0;
+            return 0f;
+        }
+
+        if (cameraData.cameraType != CameraType.Game)
+        {
+            elapsed = 0f;
+            generation = 0;
+            return 0f;
+        }
+
+        float live = CurrentDeathDatamosh;
+        elapsed = live > 0.001f ? Mathf.Max(0f, Time.unscaledTime - deathMoshStartTime) : 0f;
+        generation = deathMoshGeneration;
+        return live;
     }
 
     private float ComputeDreadForCamera(CameraData cameraData)
@@ -265,11 +349,16 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
         private static readonly int MaskTextureId = Shader.PropertyToID("_EnemyCensorMaskTex");
         private static readonly int EnemySceneDepthTexId = Shader.PropertyToID("_EnemySceneDepthTex");
         private static readonly int EnemyDepthScaleBiasId = Shader.PropertyToID("_EnemyDepthScaleBias");
+        private static readonly int DatamoshHistoryTexId = Shader.PropertyToID("_DatamoshHistoryTex");
         private static readonly int ProximityDreadId = Shader.PropertyToID("_ProximityDread");
         private static readonly int ProximityHeartbeatId = Shader.PropertyToID("_ProximityHeartbeat");
         private static readonly int EnemyCensorActiveId = Shader.PropertyToID("_EnemyCensorActive");
         private static readonly int EnableCensorEdgeBleedId = Shader.PropertyToID("_EnableCensorEdgeBleed");
         private static readonly int LiteModeId = Shader.PropertyToID("_LiteMode");
+        private static readonly int UserGrainEnabledId = Shader.PropertyToID("_UserGrainEnabled");
+        private static readonly int DeathDatamoshId = Shader.PropertyToID("_DeathDatamosh");
+        private static readonly int DeathDatamoshTimeId = Shader.PropertyToID("_DeathDatamoshTime");
+        private static readonly int DeathDatamoshActiveId = Shader.PropertyToID("_DeathDatamoshActive");
         private static readonly Vector4 IdentityScaleBias = new(1f, 1f, 0f, 0f);
         private static readonly MaterialPropertyBlock PropertyBlock = new();
 
@@ -279,6 +368,15 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
         private bool liteMode;
         private float proximityDread;
         private float proximityHeartbeat;
+        private float userGrainEnabled = 1f;
+        private float deathDatamosh;
+        private float deathDatamoshElapsed;
+        private int currentMoshGeneration;
+
+        // Persistent feedback buffer allocated lazily only while death datamoshing is active.
+        private RTHandle deathMoshHistory;
+        private bool historySeeded;
+        private int seededGeneration = int.MinValue;
 
         private sealed class CompositePassData
         {
@@ -286,11 +384,16 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
             public TextureHandle sourceColor;
             public TextureHandle maskTexture;
             public TextureHandle cameraDepthTexture;
+            public TextureHandle moshHistoryTexture;
             public float proximityDread;
             public float proximityHeartbeat;
             public float enemyCensorActive;
             public float enableEdgeBleed;
             public float liteMode;
+            public float userGrainEnabled;
+            public float deathDatamosh;
+            public float deathDatamoshTime;
+            public float deathDatamoshActive;
         }
 
         public UnifiedGrungeHorrorPass()
@@ -299,13 +402,25 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
             ConfigureInput(ScriptableRenderPassInput.Depth);
         }
 
+        public void Dispose()
+        {
+            deathMoshHistory?.Release();
+            deathMoshHistory = null;
+            historySeeded = false;
+            seededGeneration = int.MinValue;
+        }
+
         public void Setup(
             Material compMat,
             bool hasVisibleCensor,
             bool edgeBleed,
             bool isLite,
             float dread,
-            float heartbeat)
+            float heartbeat,
+            float grainEnabled,
+            float datamosh,
+            float datamoshElapsed,
+            int moshGen)
         {
             compositeMaterial = compMat;
             renderCensorMask = hasVisibleCensor;
@@ -313,6 +428,15 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
             liteMode = isLite;
             proximityDread = dread;
             proximityHeartbeat = heartbeat;
+            userGrainEnabled = grainEnabled;
+            deathDatamosh = datamosh;
+            deathDatamoshElapsed = datamoshElapsed;
+            currentMoshGeneration = moshGen;
+
+            if (datamosh <= 0.001f)
+            {
+                historySeeded = false;
+            }
         }
 
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
@@ -346,25 +470,60 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
             destDesc.name = "GrungeHorrorCameraColor";
             TextureHandle destColor = renderGraph.CreateTexture(destDesc);
 
+            // Temporal feedback buffer for death datamoshing (0 ms / 0 VRAM when alive)
+            bool moshActive = deathDatamosh > 0.001f;
+            TextureHandle moshHistoryHandle = default;
+            if (moshActive)
+            {
+                RenderTextureDescriptor histDesc = new(Mathf.Max(1, destDesc.width), Mathf.Max(1, destDesc.height), destDesc.colorFormat, 0)
+                {
+                    msaaSamples = 1,
+                    useMipMap = false,
+                    autoGenerateMips = false
+                };
+                bool reallocated = RenderingUtils.ReAllocateHandleIfNeeded(
+                    ref deathMoshHistory,
+                    histDesc,
+                    FilterMode.Bilinear,
+                    TextureWrapMode.Clamp,
+                    name: "DeathDatamoshHistory");
+
+                moshHistoryHandle = renderGraph.ImportTexture(deathMoshHistory);
+
+                if (reallocated || !historySeeded || seededGeneration != currentMoshGeneration)
+                {
+                    renderGraph.AddBlitPass(sourceColor, moshHistoryHandle, Vector2.one, Vector2.zero, passName: "Death Datamosh Seed");
+                    historySeeded = true;
+                    seededGeneration = currentMoshGeneration;
+                }
+            }
+
             bool needsDepthInComposite = censorActive && enableEdgeBleed && depthValid;
 
             using (IRasterRenderGraphBuilder builder = renderGraph.AddRasterRenderPass<CompositePassData>("Grunge Horror Camera", out CompositePassData passData))
             {
                 passData.material = compositeMaterial;
                 passData.sourceColor = sourceColor;
-                passData.maskTexture = maskTexture;
+                passData.maskTexture = censorActive ? maskTexture : default;
                 passData.cameraDepthTexture = needsDepthInComposite ? resourceData.cameraDepthTexture : default;
+                passData.moshHistoryTexture = moshActive ? moshHistoryHandle : default;
                 passData.proximityDread = proximityDread;
                 passData.proximityHeartbeat = proximityHeartbeat;
                 passData.enemyCensorActive = censorActive ? 1f : 0f;
                 passData.enableEdgeBleed = needsDepthInComposite ? 1f : 0f;
                 passData.liteMode = liteMode ? 1f : 0f;
+                passData.userGrainEnabled = userGrainEnabled;
+                passData.deathDatamosh = deathDatamosh;
+                passData.deathDatamoshTime = deathDatamoshElapsed;
+                passData.deathDatamoshActive = moshActive ? 1f : 0f;
 
                 builder.UseTexture(passData.sourceColor, AccessFlags.Read);
                 if (censorActive)
                     builder.UseTexture(passData.maskTexture, AccessFlags.Read);
                 if (needsDepthInComposite)
                     builder.UseTexture(passData.cameraDepthTexture, AccessFlags.Read);
+                if (moshActive)
+                    builder.UseTexture(passData.moshHistoryTexture, AccessFlags.Read);
                 builder.SetRenderAttachment(destColor, 0, AccessFlags.Write);
 
                 builder.SetRenderFunc(static (CompositePassData data, RasterGraphContext context) =>
@@ -372,10 +531,8 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
                     PropertyBlock.Clear();
                     PropertyBlock.SetTexture(BlitTextureId, data.sourceColor);
                     PropertyBlock.SetVector(BlitScaleBiasId, IdentityScaleBias);
-                    if (data.enemyCensorActive > 0.5f)
-                        PropertyBlock.SetTexture(MaskTextureId, data.maskTexture);
-                    else
-                        PropertyBlock.SetTexture(MaskTextureId, Texture2D.blackTexture);
+                    PropertyBlock.SetTexture(MaskTextureId, data.enemyCensorActive > 0.5f ? data.maskTexture : Texture2D.blackTexture);
+                    PropertyBlock.SetTexture(DatamoshHistoryTexId, data.deathDatamoshActive > 0.5f ? data.moshHistoryTexture : Texture2D.blackTexture);
                     if (data.enableEdgeBleed > 0.5f)
                     {
                         PropertyBlock.SetTexture(EnemySceneDepthTexId, data.cameraDepthTexture);
@@ -386,6 +543,10 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
                     PropertyBlock.SetFloat(EnemyCensorActiveId, data.enemyCensorActive);
                     PropertyBlock.SetFloat(EnableCensorEdgeBleedId, data.enableEdgeBleed);
                     PropertyBlock.SetFloat(LiteModeId, data.liteMode);
+                    PropertyBlock.SetFloat(UserGrainEnabledId, data.userGrainEnabled);
+                    PropertyBlock.SetFloat(DeathDatamoshId, data.deathDatamosh);
+                    PropertyBlock.SetFloat(DeathDatamoshTimeId, data.deathDatamoshTime);
+                    PropertyBlock.SetFloat(DeathDatamoshActiveId, data.deathDatamoshActive);
 
                     context.cmd.DrawProcedural(
                         Matrix4x4.identity,
@@ -396,6 +557,11 @@ public sealed class GrungeHorrorCameraFeature : ScriptableRendererFeature
                         1,
                         PropertyBlock);
                 });
+            }
+
+            if (moshActive)
+            {
+                renderGraph.AddBlitPass(destColor, moshHistoryHandle, Vector2.one, Vector2.zero, passName: "Death Datamosh Feedback");
             }
 
             if (resourceData.isActiveTargetBackBuffer)

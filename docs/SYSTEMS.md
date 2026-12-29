@@ -12,13 +12,13 @@ session admission, see [Networking](NETWORKING.md).
 | Save files and local settings | `Assets/FileSystem/Scripts/` |
 | Steam startup and sessions | `Assets/Steam/`, [Networking](NETWORKING.md#session-and-persistence) |
 | Tutorial | `Assets/Scripts/Tutorial/` |
-| Audio authoring | [Steam Audio](STEAM_AUDIO.md) |
-| Rendering and content authoring | `Assets/Shaders/`, `Assets/Materials/`, `Assets/Settings/`, [Content Pipeline](CONTENT_PIPELINE.md) |
+| Audio authoring | [Steam Audio](STEAM_AUDIO.md), [Art & audio style](ART_STYLE.md#retro-horror-audio-style) |
+| Rendering and content authoring | `Assets/Shaders/`, `Assets/Materials/`, `Assets/Settings/`, [Art & audio style](ART_STYLE.md), [Content Pipeline](CONTENT_PIPELINE.md) |
 
 ## Scene and mission lifecycle
 
 The build starts in SteamBoot, which initializes services before Menu. The
-campaign base loads in Lobby. Field, Casino, Library and End are mission scenes.
+campaign base loads in Lobby. Field, Casino, Library, Studio and End are mission scenes.
 Tutorial starts a separate training session. `LobbyUiManager` requires an
 available save selection before hosting or choosing Play Solo. An online
 failure stays in Menu with feedback and can be retried.
@@ -165,6 +165,11 @@ and [ceiling clock authoring](CONTENT_PIPELINE.md#tutorial-ceiling-clock).
   post-processing. Tune intensity, stroke radius and stretch, tone, color
   variation and canvas texture on the material. Overlay UI is unaffected.
   Disable the renderer feature to remove the render pass.
+- `GrungeHorrorCameraFeature` (`GrungeHorrorCamera.shader`), `RetroCamcorderHUD`
+  and `RetroHorrorAudioFX` provide the shared 1990s VHS camcorder presentation
+  (NTSC chroma bleed, Vidicon halation, enemy proximity dread, enemy censor
+  mosaic, temporal death visual + audio datamoshing, `VT323` viewfinder HUD and
+  streamer-friendly `Film Noise` setting). See [Art & audio style](ART_STYLE.md).
 - `ItemOutlineFeature` and `ItemOutlineRegistry` apply a proximity white-cyan
   outline to nearby lying `Item` renderers using Rendering Layer 8
   (`ItemOutline`), visible through grass and obstacles with occluded dimming.
@@ -191,5 +196,8 @@ and [ceiling clock authoring](CONTENT_PIPELINE.md#tutorial-ceiling-clock).
   only for eligible cameras and active effects. Equipment and scene shaders
   still sample depth/opaque textures.
 - `GameplayShaderWarmup` loads and retains `Resources/GameplayShaderVariants`
-  before the first scene and skips graphics-less servers. Build-time generation,
-  shader settings and Player verification are in the [content pipeline](CONTENT_PIPELINE.md#shader-warmup).
+  before the first scene, skips graphics-less servers, and skips legacy
+  `ShaderVariantCollection.WarmUp()` on `Direct3D12` to avoid the Unity 6000.7
+  `ConstantBuffersD3D12::ResizeConstantBuffers` crash (`UUM-162764`). Build-time
+  generation, shader settings and Player verification are in the
+  [content pipeline](CONTENT_PIPELINE.md#shader-warmup).

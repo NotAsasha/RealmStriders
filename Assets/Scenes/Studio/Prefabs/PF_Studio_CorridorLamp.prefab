@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 5855517167538027704}
   - component: {fileID: 4594985469505639059}
   - component: {fileID: 4016596497464070280}
-  m_Layer: 0
+  m_Layer: 4
   m_Name: LampHood
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -101,7 +101,8 @@ GameObject:
   - component: {fileID: 1855572076038951095}
   - component: {fileID: 5129754576009565400}
   - component: {fileID: 3179775874878214740}
-  m_Layer: 0
+  - component: {fileID: 8016613960251437720}
+  m_Layer: 2
   m_Name: VolumetricCone
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -180,6 +181,26 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &8016613960251437720
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1586334229545415833}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffffi
 --- !u!1 &4282175809825918551
 GameObject:
   m_ObjectHideFlags: 0
@@ -191,7 +212,7 @@ GameObject:
   - component: {fileID: 214252236819324300}
   - component: {fileID: 7066041355562706508}
   - component: {fileID: 3265238123745624669}
-  m_Layer: 0
+  m_Layer: 4
   m_Name: Bulb
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -281,7 +302,7 @@ GameObject:
   - component: {fileID: 5125938472710032733}
   - component: {fileID: 1224832478943394992}
   - component: {fileID: 2329780192600138447}
-  m_Layer: 0
+  m_Layer: 4
   m_Name: LampRim
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -370,7 +391,8 @@ GameObject:
   m_Component:
   - component: {fileID: 2432966877010456485}
   - component: {fileID: 6536471007084267040}
-  m_Layer: 0
+  - component: {fileID: 2541521636514442607}
+  m_Layer: 4
   m_Name: AlarmLight
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -457,6 +479,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &2541521636514442607
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6660262498993935605}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &8099070384259408712
 GameObject:
   m_ObjectHideFlags: 0
@@ -468,7 +519,7 @@ GameObject:
   - component: {fileID: 5694050567091459794}
   - component: {fileID: 6182724470977182644}
   - component: {fileID: 8751583916300466510}
-  m_Layer: 0
+  m_Layer: 4
   m_Name: MountRod
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -556,7 +607,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 8148644067490435312}
-  m_Layer: 0
+  m_Layer: 4
   m_Name: PF_Studio_CorridorLamp
   m_TagString: Untagged
   m_Icon: {fileID: 0}

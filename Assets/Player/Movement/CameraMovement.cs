@@ -130,6 +130,7 @@ namespace Player.Movement
             ClearAimCache();
             CleanupInputHandlers();
             ItemOutlineRegistry.ClearAll();
+            GrungeHorrorCameraFeature.ResetDeathDatamosh();
             UnityEngine.Cursor.lockState = CursorLockMode.None;
             UnityEngine.Cursor.visible = true;
         }
@@ -236,6 +237,7 @@ namespace Player.Movement
                 if (movement != null && movement.isInInteraction) StopInteraction();
                 SetFirstPersonVisibility(true);
                 SetSpectatorCursor(true);
+                GrungeHorrorCameraFeature.TriggerDeathDatamosh(3.15f);
 
                 if (!ragdollHead) return;
                 transform.parent = ragdollHead;
@@ -248,6 +250,7 @@ namespace Player.Movement
             else
             {
                 // Якщо гравця воскресили (наприклад, дефібрилятором)
+                GrungeHorrorCameraFeature.ResetDeathDatamosh();
                 if (spectatorTransition != null)
                 {
                     StopCoroutine(spectatorTransition);

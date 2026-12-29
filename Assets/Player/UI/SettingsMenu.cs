@@ -26,6 +26,7 @@ namespace Assets.Player.UI
         [SerializeField] private TMP_Dropdown shadowQualityDropdown;
         [SerializeField] private TMP_Dropdown upscalingModeDropdown;
         [SerializeField] private TMP_Dropdown upscalingQualityDropdown;
+        [SerializeField] private Toggle filmGrainToggle;
 
         public UnityEngine.Events.UnityEvent OnClose;
 
@@ -301,6 +302,7 @@ namespace Assets.Player.UI
             upscalingQualityDropdown?.SetValueWithoutNotify(
                 FindIndex(UpscalingQualities, settingsFile.save.upscalingQuality));
             RefreshUpscalingQualityInteractable(settingsFile.save.upscalingMode);
+            filmGrainToggle?.SetIsOnWithoutNotify(settingsFile.save.filmGrain);
         }
 
         public void UpdateMouseSensitivity()
@@ -343,6 +345,12 @@ namespace Assets.Player.UI
         {
             if (settingsFile == null) return;
             settingsFile.save.vSync = value;
+        }
+
+        public void UpdateFilmGrain(bool value)
+        {
+            if (settingsFile == null) return;
+            settingsFile.save.filmGrain = value;
         }
 
         public void UpdateFrameRate(int value)
@@ -460,6 +468,9 @@ namespace Assets.Player.UI
 
             if (upscalingQualityDropdown != null && IsValidIndex(upscalingQualityDropdown.value, UpscalingQualities.Length))
                 settingsFile.save.upscalingQuality = UpscalingQualities[upscalingQualityDropdown.value];
+
+            if (filmGrainToggle != null)
+                settingsFile.save.filmGrain = filmGrainToggle.isOn;
         }
 
         public void Close()

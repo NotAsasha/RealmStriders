@@ -1,4 +1,5 @@
 using System;
+using Enemy;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -264,6 +265,7 @@ namespace Game.Studio
             if (active && !wasOnAir)
             {
                 breakerFlickerTimer = breakerFlickerDuration;
+                EnemyProximityRegistry.AddDreadPulse(0.45f);
             }
         }
 

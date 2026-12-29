@@ -53,6 +53,7 @@ namespace FileSystem.Scripts
             hasSettings |= HasField(json, nameof(SettingsSave.crouchMode), JTokenType.Integer, current);
             hasSettings |= HasField(json, nameof(SettingsSave.upscalingMode), JTokenType.Integer, requireUpscaling);
             hasSettings |= HasField(json, nameof(SettingsSave.upscalingQuality), JTokenType.Integer, requireUpscaling);
+            hasSettings |= HasField(json, nameof(SettingsSave.filmGrain), JTokenType.Boolean, false);
             if (!hasSettings) throw new InvalidDataException("The file contains no settings.");
 
             SettingsSave loaded = json.ToObject<SettingsSave>(SaveSerializer);
@@ -124,6 +125,7 @@ namespace FileSystem.Scripts
             }
 
             UpscalingController.Apply(save.upscalingMode, save.upscalingQuality);
+            GrungeHorrorCameraFeature.SetFilmGrainEnabled(save.filmGrain);
 
             OnGraphicsSettingsApplied?.Invoke();
         }
@@ -146,5 +148,6 @@ namespace FileSystem.Scripts
         public CrouchMode crouchMode = CrouchMode.Hold;
         public UpscalingMode upscalingMode = UpscalingMode.Auto;
         public UpscalingQuality upscalingQuality = UpscalingQuality.Quality;
+        public bool filmGrain = true;
     }
 }

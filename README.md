@@ -24,6 +24,7 @@ a Steam lobby. When Steam is offline, the same screen offers **Play Solo**.
 | [Content pipeline](docs/CONTENT_PIPELINE.md) | Adding monsters, equipment, recipes and worlds |
 | [Held items](docs/HELD_ITEMS.md) | Authoring grips, poses, IK and inventory presentation |
 | [Steam Audio](docs/STEAM_AUDIO.md) | Acoustic sources, geometry, tuning and rebaking |
+| [Art & audio style](docs/ART_STYLE.md) | Shared retro VHS camera, shaders, HUD, lighting and horror DSP style |
 | [Casino art](docs/CASINO_ART.md) | "Casino" scene art direction, lighting and authoring |
 | [Studio](docs/STUDIO.md) | "Studio" scene art style, layout, ON AIR cycle and mechanics |
 | [Development conventions](docs/CONVENTIONS.md) | Implementing, verifying and documenting changes |

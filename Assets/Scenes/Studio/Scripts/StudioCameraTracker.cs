@@ -43,6 +43,8 @@ namespace Game.Studio
         [SerializeField, Range(10f, 120f)] private float idleSweepHalfAngle = 42f;
         [SerializeField, Min(0.05f)] private float idleSweepSpeed = 0.42f;
         [SerializeField, Min(10f)] private float trackTurnSpeedDeg = 135f;
+        [SerializeField, Min(0.02f)] private float idleYawSmoothTime = 0.24f;
+        [SerializeField, Min(0.02f)] private float trackYawSmoothTime = 0.15f;
         [SerializeField, Min(0.05f)] private float serverScanInterval = 0.16f;
         [SerializeField] private LayerMask entityLayer = 1 << 7;
         [SerializeField] private LayerMask occlusionLayer = 1;
@@ -67,6 +69,14 @@ namespace Game.Studio
         [SerializeField] private AudioClip onAirAlertClip;
         [Tooltip("Optional subtle servo motor clip when turning (leave empty until authored).")]
         [SerializeField] private AudioClip motorWhirClip;
+        [Tooltip("Dedicated 3D SteamAudio AudioSource for servo motor rotation whirring.")]
+        [SerializeField] private AudioSource motorAudioSource;
+        [SerializeField, Range(0.3f, 1.2f)] private float motorMinPitch = 0.68f;
+        [SerializeField, Range(1.0f, 2.2f)] private float motorMaxPitch = 1.48f;
+        [SerializeField, Range(0f, 0.25f)] private float motorPitchVariance = 0.08f;
+        [SerializeField, Range(0f, 1f)] private float motorMaxVolume = 0.42f;
+        [SerializeField, Min(0.5f)] private float motorFadeSpeed = 2.8f;
+        [SerializeField, Min(0.1f)] private float motorActiveSpeedDegPerSec = 1.2f;
 
         private readonly NetworkVariable<byte> stateNet = new(
             (byte)TrackingState.Idle,
@@ -82,10 +92,14 @@ namespace Game.Studio
         private Collider[] scanBuffer = new Collider[24];
         private float baseLocalYaw;
         private float currentYawOffset;
+        private float currentYawVelocity;
         private float nextScanTime;
         private float nextAlertBeepTime;
         private float sweepPhaseOffset;
         private float baseTallyLightIntensity;
+        private float motorInstancePitchOffset;
+        private float smoothedMotorSpeedNorm;
+        private float smoothedMotorVolume;
         private bool indicatorCurrentlyLit;
         private bool indicatorCurrentlyBoosted;
         private bool hasAppliedIndicator;
@@ -101,12 +115,15 @@ namespace Game.Studio
             }
             indicatorProps = new MaterialPropertyBlock();
             sweepPhaseOffset = Mathf.Abs(transform.position.x * 0.37f + transform.position.z * 0.53f);
+            motorInstancePitchOffset = Random.Range(-motorPitchVariance, motorPitchVariance);
             SetIndicatorLit(false, boosted: false, force: true);
         }
 
         public override void OnNetworkSpawn()
         {
-            currentYawOffset = targetYawOffsetNet.Value;
+            TrackingState state = (TrackingState)stateNet.Value;
+            currentYawOffset = state == TrackingState.Idle ? EvaluateIdleSweepYaw() : targetYawOffsetNet.Value;
+            currentYawVelocity = 0f;
             ApplyYaw(currentYawOffset);
             nextScanTime = 0f;
             nextAlertBeepTime = 0f;
@@ -114,7 +131,15 @@ namespace Game.Studio
 
         public override void OnNetworkDespawn()
         {
+            currentYawVelocity = 0f;
             SetIndicatorLit(false, boosted: false, force: true);
+            StopMotorAudio();
+        }
+
+        private void OnDisable()
+        {
+            currentYawVelocity = 0f;
+            StopMotorAudio();
         }
 
         private void Update()
@@ -125,17 +150,34 @@ namespace Game.Studio
                 EvaluateTargetsServer();
             }
 
-            // Smooth yaw rotation locally (works in Edit/Solo preview as well as multiplayer)
+            // Continuous frame-rate-smooth sweep in Idle (synced via ServerTime so it never stair-steps on serverScanInterval)
             TrackingState state = IsSpawned ? (TrackingState)stateNet.Value : TrackingState.Idle;
-            float desiredYaw = IsSpawned
-                ? targetYawOffsetNet.Value
-                : Mathf.Sin(Time.time * idleSweepSpeed + sweepPhaseOffset) * idleSweepHalfAngle;
+            float desiredYaw = (state == TrackingState.Idle)
+                ? EvaluateIdleSweepYaw()
+                : targetYawOffsetNet.Value;
 
-            float turnSpeed = (state == TrackingState.Idle) ? trackTurnSpeedDeg * 0.45f : trackTurnSpeedDeg;
-            currentYawOffset = Mathf.MoveTowardsAngle(currentYawOffset, desiredYaw, turnSpeed * Time.deltaTime);
+            float maxTurnSpeed = (state == TrackingState.Idle) ? trackTurnSpeedDeg * 0.45f : trackTurnSpeedDeg;
+            float smoothTime = (state == TrackingState.Idle) ? idleYawSmoothTime : trackYawSmoothTime;
+            currentYawOffset = Mathf.SmoothDampAngle(
+                currentYawOffset,
+                desiredYaw,
+                ref currentYawVelocity,
+                smoothTime,
+                maxTurnSpeed,
+                Time.deltaTime);
             ApplyYaw(currentYawOffset);
 
+            UpdateMotorAudio(Mathf.Abs(currentYawVelocity));
+
             UpdateIndicatorBlink(state);
+        }
+
+        private float EvaluateIdleSweepYaw()
+        {
+            float sweepTime = (IsSpawned && NetworkManager != null)
+                ? (float)NetworkManager.ServerTime.Time
+                : Time.time;
+            return Mathf.Sin(sweepTime * idleSweepSpeed + sweepPhaseOffset) * idleSweepHalfAngle;
         }
 
         private void EvaluateTargetsServer()
@@ -248,10 +290,6 @@ namespace Game.Studio
                     targetYawOffsetNet.Value = Mathf.Clamp(signedYaw, -fieldOfViewHalfAngle, fieldOfViewHalfAngle);
                 }
             }
-            else
-            {
-                targetYawOffsetNet.Value = Mathf.Sin(Time.time * idleSweepSpeed + sweepPhaseOffset) * idleSweepHalfAngle;
-            }
         }
 
         private void ApplyYaw(float yawOffset)
@@ -259,6 +297,58 @@ namespace Game.Studio
             Vector3 e = yawPivot.localEulerAngles;
             e.y = baseLocalYaw + yawOffset;
             yawPivot.localEulerAngles = e;
+        }
+
+        private void UpdateMotorAudio(float angularSpeedDeg)
+        {
+            if (motorAudioSource == null || motorWhirClip == null) return;
+
+            float dt = Time.deltaTime;
+            float speedNorm = Mathf.Clamp01(angularSpeedDeg / Mathf.Max(trackTurnSpeedDeg, 1f));
+            float speedLerp = 1f - Mathf.Exp(-6.0f * dt);
+            smoothedMotorSpeedNorm = Mathf.Lerp(smoothedMotorSpeedNorm, speedNorm, speedLerp);
+
+            // Smooth ramp from silence at turnaround stops -> subtle idle hum -> urgent tracking whir
+            float activity = Mathf.InverseLerp(motorActiveSpeedDegPerSec * 0.5f, motorActiveSpeedDegPerSec * 4.5f, angularSpeedDeg);
+            float targetVolume = motorMaxVolume * activity * Mathf.Lerp(0.35f, 1.0f, Mathf.Sqrt(smoothedMotorSpeedNorm));
+            float fadeRate = targetVolume > smoothedMotorVolume ? motorFadeSpeed : motorFadeSpeed * 0.55f;
+            smoothedMotorVolume = Mathf.MoveTowards(smoothedMotorVolume, targetVolume, fadeRate * dt);
+
+            if (smoothedMotorVolume > 0.001f)
+            {
+                if (motorAudioSource.clip != motorWhirClip)
+                {
+                    motorAudioSource.clip = motorWhirClip;
+                    motorAudioSource.loop = true;
+                }
+
+                if (!motorAudioSource.isPlaying)
+                {
+                    motorAudioSource.time = Mathf.Repeat(sweepPhaseOffset, Mathf.Max(motorWhirClip.length - 0.1f, 0.1f));
+                    motorAudioSource.Play();
+                }
+
+                // Pitch scales smoothly from low eerie sweep to urgent high-pitched servo lock-on, with per-camera variation
+                float basePitch = Mathf.Lerp(motorMinPitch, motorMaxPitch, smoothedMotorSpeedNorm);
+                motorAudioSource.pitch = Mathf.Clamp(basePitch + motorInstancePitchOffset, 0.45f, 1.85f);
+                motorAudioSource.volume = smoothedMotorVolume;
+            }
+            else if (motorAudioSource.isPlaying)
+            {
+                motorAudioSource.volume = 0f;
+                motorAudioSource.Stop();
+            }
+        }
+
+        private void StopMotorAudio()
+        {
+            smoothedMotorSpeedNorm = 0f;
+            smoothedMotorVolume = 0f;
+            if (motorAudioSource != null && motorAudioSource.isPlaying)
+            {
+                motorAudioSource.volume = 0f;
+                motorAudioSource.Stop();
+            }
         }
 
         private void UpdateIndicatorBlink(TrackingState state)

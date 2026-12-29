@@ -44,7 +44,7 @@ namespace Game.Rendering.Editor
                 Add(generated, "Assets/Resources/WaterStream.shader", PassType.Normal);
                 Add(generated, "Assets/Resources/ContainmentField.shader", PassType.Normal);
                 Add(generated, "Assets/Resources/EntityCaptureOverlay.shader", PassType.Normal);
-                Add(generated, "Assets/Base/Portals/CRTPortalScreen.shader", PassType.Normal);
+                Add(generated, "Assets/Base/Portals/CRTPortalScreen.shader", PassType.ScriptableRenderPipeline);
                 Add(generated, "Assets/Base/Portals/PortalDistortionShader.shader", PassType.Normal);
                 Add(generated, "Assets/Base/SellPoint/CRTShutdownScreen.shader", PassType.Normal);
                 Add(generated, "Assets/Shaders/ScreenShatter.shader", PassType.Normal);
@@ -53,6 +53,9 @@ namespace Game.Rendering.Editor
                 Add(generated, "Assets/Shaders/GrungeHorrorCamera.shader", PassType.Normal);
                 Add(generated, "Assets/Base/Misc/billiard/BilliardLamp/VolumetricLightBeam.shader", PassType.Normal);
                 Add(generated, "Assets/Base/Misc/billiard/BilliardLamp/VolumetricDustMotes.shader", PassType.Normal);
+                Add(generated, "Assets/Scenes/Studio/Materials/StudioHazardTape.shader", PassType.Normal);
+                Add(generated, "Assets/Scenes/Studio/Materials/StudioRetroTVScreen.shader", PassType.Normal);
+                Add(generated, "Assets/Scenes/Studio/Materials/StudioTallyHalo.shader", PassType.Normal);
 
                 AddOrbitalVariants(generated, "Assets/Scenes/Christmas/Shaders/ChristmasIce.shader");
                 Add(generated, "Assets/Scenes/Christmas/Shaders/ChristmasAurora.shader", PassType.Normal);

@@ -25,8 +25,8 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _BaseChromaPx: 0.55
-    - _BaseColorLevels: 36
+    - _BaseChromaPx: 0.7
+    - _BaseColorLevels: 32
     - _BaseVignette: 0.12
     - _BaseVirtualHeight: 720
     - _BodyBlockMaxPx: 6.5
@@ -40,34 +40,49 @@ Material:
     - _CensorJitterFPS: 10
     - _CensorRedactDensity: 0.06
     - _CensorTearStrength: 0.3
+    - _CenterScanlineRatio: 0.08
+    - _ChromaBleedPx: 2.6
+    - _ChromaBleedStrength: 0.58
+    - _ChromaGrainStrength: 0.018
     - _Contrast: 1.02
-    - _Curvature: 0.015
-    - _Desaturation: 0.04
-    - _DitherStrength: 0.32
-    - _DreadChromaPx: 6
-    - _DreadColorLevels: 18
-    - _DreadDesaturation: 0.22
-    - _DreadDitherBoost: 0.38
-    - _DreadFlicker: 0.05
-    - _DreadGrainBoost: 0
-    - _DreadScanlineBoost: 0.14
-    - _DreadTearStrength: 0.52
-    - _DreadVignetteBoost: 0.26
-    - _DreadVirtualHeight: 420
-    - _EdgeFocus: 0.78
-    - _Exposure: 1
-    - _GrainStrength: 0
+    - _Curvature: 0.018
+    - _DatamoshBlockPx: 22
+    - _DatamoshChromaCorrupt: 0.58
+    - _DatamoshDrift: 1.35
+    - _Desaturation: 0.06
+    - _DitherStrength: 0.38
+    - _DreadChromaPx: 6.5
+    - _DreadColorLevels: 16
+    - _DreadDesaturation: 0.24
+    - _DreadDitherBoost: 0.42
+    - _DreadFlicker: 0.07
+    - _DreadGrainBoost: 0.055
+    - _DreadScanlineBoost: 0.15
+    - _DreadTearStrength: 0.58
+    - _DreadVignetteBoost: 0.28
+    - _DreadVirtualHeight: 400
+    - _DropoutStrength: 0.35
+    - _EdgeFocus: 0.72
+    - _Exposure: 1.04
+    - _GrainStrength: 0.024
+    - _HalationStrength: 0.3
+    - _HalationThreshold: 0.78
+    - _HeadSwitchHeight: 0.009
+    - _HeadSwitchStrength: 0.016
     - _HeavyBlockMaxPx: 18
     - _HeavyBlockMinPx: 4.5
-    - _PixelBlend: 0.25
+    - _LinePhaseCrawl: 0.012
+    - _LumaRinging: 0.14
+    - _PixelBlend: 0.28
     - _RetroFPS: 12
-    - _ScanlineEdgeStart: 0.5
+    - _ScanlineEdgeStart: 0.48
     - _ScanlineStrength: 0.14
     - _ShadowCrush: 0
     m_Colors:
     - _CensorRedactColor: {r: 0.049999982, g: 0.025, b: 0.03, a: 1}
-    - _DreadEdgeColor: {r: 0.21999997, g: 0.025, b: 0.03, a: 1}
-    - _HighlightTint: {r: 1, g: 1, b: 1, a: 1}
-    - _ShadowTint: {r: 1, g: 1, b: 1, a: 1}
+    - _DreadEdgeColor: {r: 0.24, g: 0.025, b: 0.03, a: 1}
+    - _HalationTint: {r: 1, g: 0.48, b: 0.28, a: 1}
+    - _HighlightTint: {r: 1.02, g: 1, b: 0.96, a: 1}
+    - _ShadowTint: {r: 0.97, g: 1, b: 1.03, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
