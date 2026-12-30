@@ -69,46 +69,73 @@ namespace Enemy
             return true;
         }
 
-        public bool SpawnEnemies(FixedList32Bytes<int> dangerLevels, bool finalMission = false, string mapName = null)
+        public bool TryPrepareSpawnPlan(
+            FixedList32Bytes<int> dangerLevels,
+            bool finalMission,
+            string mapName,
+            out GameObject[] prefabs,
+            out Vector3[] positions)
         {
+            prefabs = null;
+            positions = null;
+
             if (!IsServer || dangerLevels.Length == 0) return false;
             if (finalMission && (!ValidateFinalRoster(dangerLevels.Capacity) ||
                 finalMissionEnemies.Length != dangerLevels.Length)) return false;
 
             EnemyPool[] activePools = finalMission ? null : ResolvePoolsForMap(mapName);
 
-            var prefabs = new GameObject[dangerLevels.Length];
-            var positions = new Vector3[dangerLevels.Length];
+            var plannedPrefabs = new GameObject[dangerLevels.Length];
+            var plannedPositions = new Vector3[dangerLevels.Length];
             for (int i = 0; i < dangerLevels.Length; i++)
             {
                 int danger = dangerLevels[i];
                 if (finalMission)
                 {
                     if (danger != Mathf.RoundToInt(finalMissionEnemies[i].dangerLevel)) return false;
-                    prefabs[i] = finalMissionEnemies[i].gameObject;
+                    plannedPrefabs[i] = finalMissionEnemies[i].gameObject;
                 }
                 else
                 {
                     if (activePools == null || danger < 1 || danger > activePools.Length) return false;
                     var pool = activePools[danger - 1].enemies;
                     if (pool == null || pool.Length == 0) return false;
-                    prefabs[i] = pool[Random.Range(0, pool.Length)];
+                    plannedPrefabs[i] = pool[Random.Range(0, pool.Length)];
                 }
-                if (prefabs[i] == null || !prefabs[i].TryGetComponent<Enemy>(out _) ||
-                    !prefabs[i].TryGetComponent<NetworkObject>(out _) || !RandomMapPoint(out positions[i]))
+                if (plannedPrefabs[i] == null || !plannedPrefabs[i].TryGetComponent<Enemy>(out _) ||
+                    !plannedPrefabs[i].TryGetComponent<NetworkObject>(out _) || !RandomMapPoint(out plannedPositions[i]))
                 {
                     Debug.LogError("Could not prepare every mission target; no enemies were spawned.", this);
                     return false;
                 }
             }
 
+            prefabs = plannedPrefabs;
+            positions = plannedPositions;
+            return true;
+        }
+
+        public Enemy SpawnPreparedEnemy(GameObject prefab, Vector3 position)
+        {
+            if (!IsServer || prefab == null) return null;
+
+            var enemyObj = Instantiate(prefab, position, Quaternion.identity);
+            SceneManager.MoveGameObjectToScene(enemyObj, GameManager.Instance.missionScene);
+            var netObj = enemyObj.GetComponent<NetworkObject>();
+            netObj.Spawn(true);
+            Enemy spawned = netObj.GetComponent<Enemy>();
+            GameManager.Instance.RegisterMissionEnemy(spawned);
+            return spawned;
+        }
+
+        public bool SpawnEnemies(FixedList32Bytes<int> dangerLevels, bool finalMission = false, string mapName = null)
+        {
+            if (!TryPrepareSpawnPlan(dangerLevels, finalMission, mapName, out GameObject[] prefabs, out Vector3[] positions))
+                return false;
+
             for (int i = 0; i < prefabs.Length; i++)
             {
-                var enemyObj = Instantiate(prefabs[i], positions[i], Quaternion.identity);
-                SceneManager.MoveGameObjectToScene(enemyObj, GameManager.Instance.missionScene);
-                var enemy = enemyObj.GetComponent<NetworkObject>();
-                enemy.Spawn(true);
-                GameManager.Instance.RegisterMissionEnemy(enemy.GetComponent<Enemy>());
+                SpawnPreparedEnemy(prefabs[i], positions[i]);
             }
             return true;
         }

@@ -36,7 +36,7 @@ namespace FileSystem.Scripts
 
         private static bool hasAppliedState;
         private static bool subscribedToPipeline;
-        private static UpscalingMode activeMode = UpscalingMode.Auto;
+        private static UpscalingMode activeMode = UpscalingMode.Off;
         private static UpscalingQuality activeQuality = UpscalingQuality.Quality;
 
         public static bool IsDlssSupported()

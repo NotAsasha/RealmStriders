@@ -39,8 +39,15 @@ namespace SteamAudio
         }
 
         public SerializedObject(Context context, SerializedData dataAsset)
+            : this(context, dataAsset != null ? dataAsset.data : null)
         {
-            var data = dataAsset.data;
+        }
+
+        public SerializedObject(Context context, byte[] data)
+        {
+            if (data == null || data.Length == 0)
+                return;
+
             mDataBuffer = Marshal.AllocHGlobal(data.Length);
 
             Marshal.Copy(data, 0, mDataBuffer, data.Length);

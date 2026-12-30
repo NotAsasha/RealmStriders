@@ -32,7 +32,7 @@ Clips, Footstep Source і чотири явні пари Audio Source / Acoustic
 | Джерело | Де знайти | Min / Max Distance | Volume |
 | --- | --- | --- | --- |
 | Кроки | Audio → Footsteps | 1 / 30 м, Linear | 0.5 |
-| Голос | mixamorig:Head → VoiceAudio | 2 / 18 м, Linear | 0.5 |
+| Голос | mixamorig:Head → VoiceAudio | 2 / 18 м, Linear | 0.85 |
 | Смерть | mixamorig:Head → DeathAudio | 1 / 30 м, Linear | 0.5 |
 | Струм | mixamorig:Head → ShockAudio | 1 / 10 м, Custom | 1 |
 
@@ -136,15 +136,29 @@ Dynamic Objects; звичайне відкривання під час гри н
 
 ## Локальні зміни плагіна
 
-У `Assets/Plugins/SteamAudio/Scripts/Runtime/SteamAudioSource.cs` збережи три
+У `Assets/Plugins/SteamAudio/Scripts/Runtime/SteamAudioSource.cs` збережи чотири
 локальні правки під час оновлення плагіна:
 
 - `Awake` створює Curve Driven attenuation callback, навіть якщо Pathing і
   Reflections спочатку вимкнені: компоненти можуть увімкнути Pathing пізніше.
 - `SetInputs` оновлює кеш attenuation callback і позначає його dirty після
   зміни дальності/Rolloff, щоб маршрутний звук не використовував старий радіус.
+- `SetInputs` додає `SimulationFlags.Pathing` лише коли
+  `pathingProbeBatch.GetProbeBatch() != IntPtr.Zero`, щоб джерела безпомилково
+  працювали з прямим звуком під час асинхронного завантаження великих батчів.
 - `OnDestroy` одразу звільняє `mThis` (`GCHandle`) і викликає
   `GC.SuppressFinalize(this)`, щоб не тримати об'єкт у черзі фіналізатора.
+
+Також збережи асинхронне завантаження `ProbeBatch` у
+`SteamAudioProbeBatch.cs`, `ProbeBatch.cs`, `SerializedObject.cs` та
+`Simulator.cs`:
+
+- `SteamAudioProbeBatch.Awake` читає `asset.data` на головному потоці та
+  запускає `new ProbeBatch(context, data, assetName)` + `Commit()` у фоновому
+  `Task.Run` (аналогічно `SteamAudioStaticMesh`), реєструючи батч у симуляторі
+  в `Update` після завершення та безпечно звільняючи його в `OnDestroy`. Це
+  прибирає синхронні фризи при активації сцен із великими probe-файлами
+  (`Field` 28.5 МБ, `Studio` 45.1 МБ, `Library` 17 МБ, `Casino` 14.4 МБ).
 
 ## Предмети та переносні ефекти
 

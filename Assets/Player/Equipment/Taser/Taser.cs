@@ -20,7 +20,6 @@ namespace Player.Equipment.Taser
         [Header("References & Layers")]
         [SerializeField] private LayerMask entityLayer;
         [SerializeField] private LayerMask wallLayer = 1;
-        [SerializeField] private TMP_Text danger;
         [SerializeField] private AudioSource sound;
         [SerializeField] private ParticleSystem particle;
         [SerializeField] private SoundProducer soundProducer;
@@ -29,12 +28,11 @@ namespace Player.Equipment.Taser
         [SerializeField] private Image[] chargeCells;
         [SerializeField] private Image cooldownFill;
 
-        private static readonly Color CyanCellColor = new(0.14f, 0.94f, 1.0f, 1.0f);
+        private static readonly Color RedCellColor = new(1.0f, 0.14f, 0.14f, 1.0f);
         private static readonly Color OverchargeCellColor = new(1.0f, 0.82f, 0.18f, 1.0f);
-        private static readonly Color LowCellColor = new(1.0f, 0.64f, 0.12f, 1.0f);
+        private static readonly Color LowCellColor = new(0.8f, 0.64f, 0.12f, 1.0f);
         private static readonly Color EmptyRedColor = new(0.92f, 0.16f, 0.14f, 1.0f);
         private static readonly Color CellOffColor = new(0.14f, 0.16f, 0.19f, 0.72f);
-        private static readonly Color TextStampedColor = new(0.08f, 0.10f, 0.12f, 0.94f);
 
         public readonly NetworkVariable<int> chargePercent = new(
             100,
@@ -100,13 +98,8 @@ namespace Player.Equipment.Taser
                     ? OverchargeCellColor
                     : isLow
                         ? LowCellColor
-                        : CyanCellColor;
+                        : RedCellColor;
 
-            if (danger != null)
-            {
-                danger.SetText("{0}%", value);
-                danger.color = !canFire ? EmptyRedColor : TextStampedColor;
-            }
 
             if (chargeCells != null && chargeCells.Length > 0)
             {
@@ -142,16 +135,12 @@ namespace Player.Equipment.Taser
                 {
                     bool isLow = charge < shotCost * 2;
                     Color readyCol = readyFrac >= 0.99f
-                        ? (charge > 100 ? OverchargeCellColor : isLow ? LowCellColor : CyanCellColor)
+                        ? (charge > 100 ? OverchargeCellColor : isLow ? LowCellColor : RedCellColor)
                         : LowCellColor;
                     cooldownFill.color = Color.Lerp(readyCol, Color.white, shotFlash * 0.7f);
                 }
             }
 
-            if (!canFire && danger != null)
-            {
-                danger.color = Color.Lerp(new Color(0.55f, 0.10f, 0.08f, 0.85f), EmptyRedColor, lowPulse);
-            }
         }
 
         #endregion

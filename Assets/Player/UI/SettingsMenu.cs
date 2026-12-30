@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using FileSystem.Scripts;
+using Player.Network;
+using Steamworks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -76,6 +79,11 @@ namespace Assets.Player.UI
                 colors.selectedColor = colors.highlightedColor;
                 category.button.colors = colors;
             }
+
+            if (!IsSoundPanelActive)
+            {
+                StopMicPreview();
+            }
         }
 
         private SettingsFile settingsFile;
@@ -87,6 +95,24 @@ namespace Assets.Player.UI
         [SerializeField] private Button voiceActivationModeButton;
         [SerializeField] private Image buttonHoldVoiceModeBackground;
         [SerializeField] private Image voiceActivationModeBackground;
+        [SerializeField] private Slider voiceNoiseThresholdSlider;
+        [SerializeField] private TMP_Text voiceNoiseThresholdValueText;
+        [SerializeField] private RectTransform micLevelMeterFill;
+        [SerializeField] private RectTransform micThresholdMarker;
+        [SerializeField] private Image micLevelMeterFillImage;
+        [SerializeField] private TMP_Text micLevelStatusText;
+        [SerializeField] private Color micMeterBelowThresholdColor = new(0.50f, 0.48f, 0.44f, 0.90f);
+        [SerializeField] private Color micMeterAboveThresholdColor = new(0.30f, 0.78f, 0.42f, 0.95f);
+
+        private bool ownsMenuMicRecord;
+        private bool requestedVoiceChatMonitor;
+        private MemoryStream menuVoiceInputStream;
+        private MemoryStream menuVoiceAnalysisStream;
+        private float menuRawVoiceLevel;
+        private float lastMenuVoiceSampleTime = float.NegativeInfinity;
+        private float displayedMicMeterNormalized;
+        private int lastDisplayedThresholdPercent = -1;
+        private int lastMicStatusState = -1;
 
         private static readonly int[] FrameRates = { 30, 60, 120, 144, 240, -1 };
         private static readonly string[] FrameRateLabels = { "30", "60", "120", "144", "240", "Unlimited" };
@@ -230,24 +256,243 @@ namespace Assets.Player.UI
 
         private void OnDisable()
         {
+            StopMicPreview();
             if (!isInitialized) return;
 
             settingsFile.Load();
             RevertInputBindings();
         }
 
+        private void OnDestroy()
+        {
+            StopMicPreview();
+            menuVoiceInputStream?.Dispose();
+            menuVoiceAnalysisStream?.Dispose();
+            menuVoiceInputStream = null;
+            menuVoiceAnalysisStream = null;
+        }
+
+        private bool IsSoundPanelActive =>
+            isActiveAndEnabled &&
+            voiceNoiseThresholdSlider != null &&
+            voiceNoiseThresholdSlider.gameObject.activeInHierarchy;
+
+        private void Update()
+        {
+            if (!IsSoundPanelActive)
+            {
+                StopMicPreview();
+                return;
+            }
+
+            UpdateMicLevelPreview();
+        }
+
+        private void UpdateMicLevelPreview()
+        {
+            if (!SteamClient.IsValid)
+            {
+                StopMicPreview();
+                displayedMicMeterNormalized = 0f;
+                ApplyMicMeterVisuals(0f, false, steamOnline: false);
+                return;
+            }
+
+            float rawRms;
+            if (VoiceChat.HasActiveLocalVoiceChat)
+            {
+                ReleaseMenuMicRecord();
+                if (!requestedVoiceChatMonitor)
+                {
+                    requestedVoiceChatMonitor = true;
+                    VoiceChat.SetMicMonitorRequested(true);
+                }
+
+                rawRms = VoiceChat.CurrentLocalVoiceLevel;
+            }
+            else
+            {
+                if (requestedVoiceChatMonitor)
+                {
+                    requestedVoiceChatMonitor = false;
+                    VoiceChat.SetMicMonitorRequested(false);
+                }
+
+                rawRms = SampleMenuMicrophoneLevel();
+            }
+
+            float targetMeter = SettingsSave.VoiceNoiseThresholdToSlider(rawRms);
+            float speed = targetMeter > displayedMicMeterNormalized ? 24f : 5.5f;
+            displayedMicMeterNormalized = Mathf.MoveTowards(
+                displayedMicMeterNormalized,
+                targetMeter,
+                speed * Time.unscaledDeltaTime);
+
+            float currentThreshold = voiceNoiseThresholdSlider != null
+                ? SettingsSave.SliderToVoiceNoiseThreshold(voiceNoiseThresholdSlider.value)
+                : SettingsSave.DefaultVoiceNoiseThreshold;
+            bool aboveThreshold = rawRms >= currentThreshold && rawRms > 0.0005f;
+            ApplyMicMeterVisuals(displayedMicMeterNormalized, aboveThreshold, steamOnline: true);
+        }
+
+        private float SampleMenuMicrophoneLevel()
+        {
+            if (!Application.isFocused)
+            {
+                ReleaseMenuMicRecord();
+                menuRawVoiceLevel = 0f;
+                return 0f;
+            }
+
+            if (!ownsMenuMicRecord)
+            {
+                try
+                {
+                    SteamUser.VoiceRecord = true;
+                    ownsMenuMicRecord = true;
+                }
+                catch
+                {
+                    ownsMenuMicRecord = false;
+                    return 0f;
+                }
+            }
+
+            menuVoiceInputStream ??= new MemoryStream();
+            menuVoiceAnalysisStream ??= new MemoryStream();
+
+            while (SteamUser.HasVoiceData)
+            {
+                menuVoiceInputStream.SetLength(0);
+                int compressed = SteamUser.ReadVoiceData(menuVoiceInputStream);
+                if (compressed <= 0) continue;
+
+                menuVoiceInputStream.Position = 0;
+                menuVoiceAnalysisStream.SetLength(0);
+                menuVoiceAnalysisStream.Position = 0;
+
+                int uncompressed = SteamUser.DecompressVoice(
+                    menuVoiceInputStream,
+                    compressed,
+                    menuVoiceAnalysisStream);
+                menuRawVoiceLevel = VoiceChat.ComputePcmRms(menuVoiceAnalysisStream.GetBuffer(), uncompressed);
+                lastMenuVoiceSampleTime = Time.unscaledTime;
+            }
+
+            if (Time.unscaledTime - lastMenuVoiceSampleTime > 0.12f)
+            {
+                menuRawVoiceLevel = Mathf.MoveTowards(menuRawVoiceLevel, 0f, Time.unscaledDeltaTime * 2.5f);
+            }
+
+            return menuRawVoiceLevel;
+        }
+
+        private void ApplyMicMeterVisuals(float normalizedLevel, bool aboveThreshold, bool steamOnline)
+        {
+            if (micLevelMeterFill != null)
+            {
+                Vector2 anchorMax = micLevelMeterFill.anchorMax;
+                anchorMax.x = Mathf.Clamp01(normalizedLevel);
+                micLevelMeterFill.anchorMax = anchorMax;
+            }
+
+            if (micLevelMeterFillImage != null)
+            {
+                micLevelMeterFillImage.color = aboveThreshold
+                    ? micMeterAboveThresholdColor
+                    : micMeterBelowThresholdColor;
+            }
+
+            if (micLevelStatusText != null)
+            {
+                int state = !steamOnline ? 0 : (aboveThreshold ? 2 : 1);
+                if (state != lastMicStatusState)
+                {
+                    lastMicStatusState = state;
+                    micLevelStatusText.text = state switch
+                    {
+                        0 => "OFFLINE",
+                        2 => "ACTIVE",
+                        _ => "FILTERED"
+                    };
+                    micLevelStatusText.color = state == 2
+                        ? micMeterAboveThresholdColor
+                        : micMeterBelowThresholdColor;
+                }
+            }
+        }
+
+        private void StopMicPreview()
+        {
+            if (requestedVoiceChatMonitor)
+            {
+                requestedVoiceChatMonitor = false;
+                VoiceChat.SetMicMonitorRequested(false);
+            }
+
+            ReleaseMenuMicRecord();
+            menuRawVoiceLevel = 0f;
+            displayedMicMeterNormalized = 0f;
+            lastMicStatusState = -1;
+        }
+
+        private void ReleaseMenuMicRecord()
+        {
+            if (!ownsMenuMicRecord) return;
+            ownsMenuMicRecord = false;
+            if (!SteamClient.IsValid) return;
+
+            try
+            {
+                if (!VoiceChat.HasActiveLocalVoiceChat)
+                {
+                    SteamUser.VoiceRecord = false;
+                }
+            }
+            catch { }
+        }
+
         private void Refresh()
         {
-            sensSlider.value = settingsFile.save.sensValue;
+            if (sensSlider != null)
+                sensSlider.SetValueWithoutNotify(settingsFile.save.sensValue);
 
             float masterVolume = Mathf.Clamp01(settingsFile.save.masterVolume);
             settingsFile.save.masterVolume = masterVolume;
-            masterVolumeSlider.value = masterVolume;
+            if (masterVolumeSlider != null)
+                masterVolumeSlider.SetValueWithoutNotify(masterVolume);
             AudioListener.volume = masterVolume;
+
+            float voiceNoiseThreshold = Mathf.Clamp01(settingsFile.save.voiceNoiseThreshold);
+            settingsFile.save.voiceNoiseThreshold = voiceNoiseThreshold;
+            float thresholdSliderValue = SettingsSave.VoiceNoiseThresholdToSlider(voiceNoiseThreshold);
+            voiceNoiseThresholdSlider?.SetValueWithoutNotify(thresholdSliderValue);
+            UpdateVoiceNoiseThresholdDisplay(thresholdSliderValue);
 
             SelectGraphicsValues();
             RefreshVoiceModeControls();
             crouchModeDropdown?.SetValueWithoutNotify((int)settingsFile.save.crouchMode);
+        }
+
+        private void UpdateVoiceNoiseThresholdDisplay(float sliderValue)
+        {
+            float clamped = Mathf.Clamp01(sliderValue);
+            if (micThresholdMarker != null)
+            {
+                micThresholdMarker.anchorMin = new Vector2(clamped, 0f);
+                micThresholdMarker.anchorMax = new Vector2(clamped, 1f);
+                micThresholdMarker.anchoredPosition = Vector2.zero;
+            }
+
+            if (voiceNoiseThresholdValueText != null)
+            {
+                int percent = Mathf.RoundToInt(clamped * 100f);
+                if (percent != lastDisplayedThresholdPercent)
+                {
+                    lastDisplayedThresholdPercent = percent;
+                    voiceNoiseThresholdValueText.SetText("{0}%", percent);
+                }
+            }
         }
 
         public void UpdateCrouchMode(int value)
@@ -307,13 +552,23 @@ namespace Assets.Player.UI
 
         public void UpdateMouseSensitivity()
         {
+            if (settingsFile == null || sensSlider == null) return;
             settingsFile.save.sensValue = sensSlider.value;
         }
 
         public void UpdateMasterVolume()
         {
+            if (settingsFile == null || masterVolumeSlider == null) return;
             settingsFile.save.masterVolume = Mathf.Clamp01(masterVolumeSlider.value);
             AudioListener.volume = settingsFile.save.masterVolume;
+        }
+
+        public void UpdateVoiceNoiseThreshold()
+        {
+            if (settingsFile == null || voiceNoiseThresholdSlider == null) return;
+            float sliderValue = Mathf.Clamp01(voiceNoiseThresholdSlider.value);
+            settingsFile.save.voiceNoiseThreshold = SettingsSave.SliderToVoiceNoiseThreshold(sliderValue);
+            UpdateVoiceNoiseThresholdDisplay(sliderValue);
         }
 
         public void UpdateQuality(int value)
@@ -428,6 +683,9 @@ namespace Assets.Player.UI
             settingsFile.save.masterVolume = masterVolumeSlider != null
                 ? Mathf.Clamp01(masterVolumeSlider.value)
                 : settingsFile.save.masterVolume;
+            settingsFile.save.voiceNoiseThreshold = voiceNoiseThresholdSlider != null
+                ? SettingsSave.SliderToVoiceNoiseThreshold(voiceNoiseThresholdSlider.value)
+                : settingsFile.save.voiceNoiseThreshold;
 
             SyncGraphicsSettingsFromControls();
             if (crouchModeDropdown != null)

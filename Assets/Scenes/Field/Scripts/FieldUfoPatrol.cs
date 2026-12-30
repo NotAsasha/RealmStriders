@@ -882,12 +882,12 @@ namespace Game.Field
                 switch (state)
                 {
                     case UfoState.Scanning:
-                        // Crisp 2-opposite-beacon chase around the saucer rim
+                        // Crisp 2-opposite-beacon chase in cold moonlit ice-cyan matching Field's blue night palette
                         int activeA = tick % count;
                         int activeB = (activeA + count / 2) % count;
                         lit = (i == activeA || i == activeB);
-                        onBase = new Color(0.55f, 1.0f, 0.90f, 1f);
-                        onEmiss = new Color(0.45f, 4.2f, 3.4f, 1f);
+                        onBase = new Color(0.70f, 0.88f, 1.0f, 1f);
+                        onEmiss = new Color(0.80f, 2.1f, 3.4f, 1f);
                         break;
 
                     case UfoState.Charging:
@@ -920,8 +920,8 @@ namespace Game.Field
 
                     case UfoState.Cooldown:
                         lit = localCooldownElapsed > cooldownDuration - 0.55f && ((tick + i) % 5) == 0;
-                        onBase = new Color(0.4f, 0.9f, 0.8f, 1f);
-                        onEmiss = new Color(0.3f, 1.8f, 1.4f, 1f);
+                        onBase = new Color(0.62f, 0.84f, 1.0f, 1f);
+                        onEmiss = new Color(0.55f, 1.4f, 2.2f, 1f);
                         break;
                 }
 

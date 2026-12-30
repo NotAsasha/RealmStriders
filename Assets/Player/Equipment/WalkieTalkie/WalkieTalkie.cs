@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
+using Enemy;
 using Player;
+using Player.Network;
 using Steamworks;
 using Unity.Netcode;
 using UnityEngine;
-using Player.Network;
-using Enemy;
 
 namespace Player.Equipment
 {
@@ -13,6 +13,9 @@ namespace Player.Equipment
     public class WalkieTalkie : Item
     {
         public static readonly HashSet<WalkieTalkie> AllRadios = new();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticRadios() => AllRadios.Clear();
 
         [Header("Walkie-Talkie Settings")]
         public NetworkVariable<bool> isOn = new(
@@ -30,7 +33,6 @@ namespace Player.Equipment
         [Header("Visual Feedback")]
         [SerializeField] private Renderer indicatorRenderer;
 
-
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
 
@@ -39,6 +41,12 @@ namespace Player.Equipment
         private float transmissionExpiresAt;
         private float localTransmissionExpiresAt;
         private const float TransmissionHoldSeconds = 0.35f;
+
+        private int sampleRate;
+        private AudioClip radioClip;
+        private readonly object audioBuffersLock = new();
+        private readonly Dictionary<ulong, VoiceAudioBuffer> senderBuffers = new();
+        private readonly List<VoiceAudioBuffer> activeBuffers = new();
 
         public override bool IsHoldActionActive => CanTransmit() &&
             (isTransmitting.Value || (NetworkManager != null && IsHeldByClient(NetworkManager.LocalClientId) &&
@@ -63,9 +71,6 @@ namespace Player.Equipment
                 isTransmitting.Value = false;
         }
 
-        private int sampleRate;
-        private VoiceAudioBuffer radioBuffer;
-
         #region Unity & Network Lifecycle
 
         public override void OnNetworkSpawn()
@@ -80,6 +85,8 @@ namespace Player.Equipment
                 Debug.LogError(ex);
             }
 
+            AudioSettings.OnAudioConfigurationChanged += OnAudioConfigurationChanged;
+            VoiceVolumeManager.OnPlayerUnregistered += HandlePlayerUnregistered;
             isOn.OnValueChanged += OnPowerStateChanged;
             UpdateVisualsAndAudioState(isOn.Value, playSound: false);
         }
@@ -87,10 +94,20 @@ namespace Player.Equipment
         public override void OnNetworkDespawn()
         {
             AllRadios.Remove(this);
+            AudioSettings.OnAudioConfigurationChanged -= OnAudioConfigurationChanged;
+            VoiceVolumeManager.OnPlayerUnregistered -= HandlePlayerUnregistered;
             isOn.OnValueChanged -= OnPowerStateChanged;
-
-
+            CleanupAudioBuffer();
             base.OnNetworkDespawn();
+        }
+
+        public override void OnDestroy()
+        {
+            AllRadios.Remove(this);
+            AudioSettings.OnAudioConfigurationChanged -= OnAudioConfigurationChanged;
+            VoiceVolumeManager.OnPlayerUnregistered -= HandlePlayerUnregistered;
+            CleanupAudioBuffer();
+            base.OnDestroy();
         }
 
         private void InitAudioBuffer()
@@ -109,14 +126,70 @@ namespace Player.Equipment
             }
             if (sampleRate <= 0) sampleRate = 24000;
 
-            radioBuffer = new VoiceAudioBuffer(sampleRate, bufferSeconds: 2.5f, prebufferSeconds: 0.08f);
-
             if (speakerSource == null) speakerSource = GetComponent<AudioSource>();
+            if (speakerSource == null) return;
 
-            speakerSource.clip = AudioClip.Create("RadioSpeakerClip", sampleRate, 1, sampleRate, true, OnAudioRead);
+            if (radioClip != null)
+            {
+                Destroy(radioClip);
+                radioClip = null;
+            }
+
+            radioClip = AudioClip.Create("RadioSpeakerClip", sampleRate, 1, sampleRate, true, OnAudioRead);
+            speakerSource.clip = radioClip;
             speakerSource.loop = true;
-            speakerSource.spatialBlend = 1.0f; // 3D просторовий звук
+            speakerSource.spatialBlend = 1.0f;
             speakerSource.Play();
+        }
+
+        private void CleanupAudioBuffer()
+        {
+            if (speakerSource != null)
+            {
+                speakerSource.Stop();
+                if (speakerSource.clip == radioClip)
+                {
+                    speakerSource.clip = null;
+                }
+            }
+
+            if (radioClip != null)
+            {
+                Destroy(radioClip);
+                radioClip = null;
+            }
+
+            lock (audioBuffersLock)
+            {
+                senderBuffers.Clear();
+                activeBuffers.Clear();
+            }
+        }
+
+        private void OnAudioConfigurationChanged(bool deviceWasChanged)
+        {
+            if (!IsSpawned || speakerSource == null || radioClip == null) return;
+
+            if (speakerSource.clip != radioClip)
+            {
+                speakerSource.clip = radioClip;
+            }
+            if (!speakerSource.isPlaying && speakerSource.isActiveAndEnabled)
+            {
+                speakerSource.Play();
+            }
+        }
+
+        private void HandlePlayerUnregistered(ulong clientId, SteamId steamId)
+        {
+            lock (audioBuffersLock)
+            {
+                if (senderBuffers.TryGetValue(clientId, out VoiceAudioBuffer buffer))
+                {
+                    senderBuffers.Remove(clientId);
+                    activeBuffers.Remove(buffer);
+                }
+            }
         }
 
         #endregion
@@ -157,7 +230,22 @@ namespace Player.Equipment
 
         private void OnPowerStateChanged(bool previousValue, bool newValue)
         {
+            if (!newValue)
+            {
+                ClearAllVoiceBuffers();
+            }
             UpdateVisualsAndAudioState(newValue, playSound: true);
+        }
+
+        private void ClearAllVoiceBuffers()
+        {
+            lock (audioBuffersLock)
+            {
+                for (int i = 0; i < activeBuffers.Count; i++)
+                {
+                    activeBuffers[i].Clear();
+                }
+            }
         }
 
         private void UpdateVisualsAndAudioState(bool active, bool playSound)
@@ -174,7 +262,7 @@ namespace Player.Equipment
 
             if (playSound && audioSource != null)
             {
-                AudioClip clipToPlay = active ? turnOnClip : turnOffClip;
+                AudioClip clipToPlay = active ? turnOnClip : (turnOffClip != null ? turnOffClip : turnOnClip);
                 if (clipToPlay != null) audioSource.PlayOneShot(clipToPlay);
             }
         }
@@ -183,10 +271,35 @@ namespace Player.Equipment
 
         #region Audio Streaming
 
-        public void WriteVoiceData(byte[] uncompressedData, int size, float volumeMultiplier = 1.0f)
+        public void WriteVoiceData(byte[] uncompressedData, int size, float normalizedVolume = 1.0f)
         {
-            if (!isOn.Value || radioBuffer == null) return;
-            radioBuffer.WriteData(uncompressedData, size, volumeMultiplier);
+            WriteVoiceData(0, uncompressedData, size, normalizedVolume);
+        }
+
+        public void WriteVoiceData(ulong senderClientId, byte[] uncompressedData, int size, float normalizedVolume = 1.0f)
+        {
+            if (!isOn.Value || uncompressedData == null || size < 2 || normalizedVolume <= 0.001f) return;
+
+            if (speakerSource != null && radioClip != null &&
+                !speakerSource.isPlaying && speakerSource.isActiveAndEnabled)
+            {
+                speakerSource.clip = radioClip;
+                speakerSource.Play();
+            }
+
+            VoiceAudioBuffer buffer;
+            lock (audioBuffersLock)
+            {
+                if (!senderBuffers.TryGetValue(senderClientId, out buffer))
+                {
+                    int rate = sampleRate > 0 ? sampleRate : 24000;
+                    buffer = new VoiceAudioBuffer(rate, bufferSeconds: 1.0f, prebufferSeconds: 0.06f, maxLatencySeconds: 0.35f);
+                    senderBuffers[senderClientId] = buffer;
+                    activeBuffers.Add(buffer);
+                }
+            }
+
+            buffer.WriteData(uncompressedData, size, normalizedVolume);
         }
 
         public void RefreshNoiseFromVoice()
@@ -218,13 +331,28 @@ namespace Player.Equipment
 
         private void OnAudioRead(float[] data)
         {
-            if (radioBuffer != null && isOn.Value)
+            Array.Clear(data, 0, data.Length);
+            if (!isOn.Value) return;
+
+            int activeSpeakers = 0;
+            lock (audioBuffersLock)
             {
-                radioBuffer.ReadData(data);
+                for (int i = 0; i < activeBuffers.Count; i++)
+                {
+                    if (activeBuffers[i].MixInto(data))
+                    {
+                        activeSpeakers++;
+                    }
+                }
             }
-            else
+
+            // Soft-limit when multiple teammates transmit over radio at the same time.
+            if (activeSpeakers > 1)
             {
-                Array.Clear(data, 0, data.Length);
+                for (int i = 0; i < data.Length; i++)
+                {
+                    data[i] = VoiceAudioBuffer.SoftLimit(data[i], 0.75f, 0.98f);
+                }
             }
         }
 

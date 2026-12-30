@@ -89,11 +89,14 @@ This section includes design rules and current content and control details.
   budget can produce fewer strong enemies or a larger mixed group.
   See [Enemies](ENEMIES.md#spawning) for unlock thresholds and budget settings.
 - Shop categories correspond to five stars. Category 1 is available from
-  rating 0. Categories 2–5 unlock at ratings 4, 7, 10 and 13 respectively,
-  at the first segment of each subsequent star. Category 3 stocks the Remote
-  for 75 credits. Category 4 stocks the
-  Portable Charger for 200 credits and the Sprinkler for 125 credits.
-  The Portable Charger holds 200 charge. Category 5 stocks the BaseMover.
+  rating 0 and stocks the `Flashlight` for 10 credits (toggleable on/off with
+  no battery drain, remains lit when dropped on the floor, and works with
+  `Remote`). Categories 2–5 unlock at ratings 4, 7, 10 and 13 respectively,
+  at the first segment of each subsequent star. Category 2 stocks the `Scanner`
+  for 40 credits (`Lantern` is removed from the shop). Category 3 stocks the
+  Remote for 75 credits. Category 4 stocks the Portable Charger for 200 credits
+  and the Sprinkler for 125 credits. The Portable Charger holds 200 charge.
+  Category 5 stocks the BaseMover.
 - Once the portal opens, enemies may enter the base. Players can lure them there.
 - In the Casino scene, interacting with the pedestal while holding CasinoCage
   installs it permanently and opens the gate. The cage leaves the inventory

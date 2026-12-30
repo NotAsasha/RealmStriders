@@ -17,6 +17,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 #if UNITY_EDITOR
@@ -52,8 +53,13 @@ namespace SteamAudio
 
 #if STEAMAUDIO_ENABLED
         ProbeBatch mProbeBatch = null;
+        Task<ProbeBatch> mLoadTask = null;
+        bool mAddedToSimulator = false;
+        bool mIsDestroyed = false;
 
         const float kProbeDrawSize = 0.1f;
+
+        public bool IsReady => mProbeBatch != null && mProbeBatch.Get() != IntPtr.Zero;
 
         public SerializedData GetAsset()
         {
@@ -77,7 +83,7 @@ namespace SteamAudio
 
         public IntPtr GetProbeBatch()
         {
-            return mProbeBatch.Get();
+            return (mProbeBatch != null) ? mProbeBatch.Get() : IntPtr.Zero;
         }
 
         private void Awake()
@@ -85,29 +91,102 @@ namespace SteamAudio
             if (asset == null)
                 return;
 
-            mProbeBatch = new ProbeBatch(SteamAudioManager.Context, asset);
-            mProbeBatch.Commit();
+            byte[] data = asset.data;
+            if (data == null || data.Length == 0)
+                return;
+
+            Context context = (SteamAudioManager.Singleton != null) ? SteamAudioManager.Context : null;
+            if (context == null)
+                return;
+
+            string assetName = asset.name;
+            mLoadTask = Task.Run(() =>
+            {
+                var batch = new ProbeBatch(context, data, assetName);
+                if (batch.Get() != IntPtr.Zero)
+                    batch.Commit();
+                return batch;
+            });
+        }
+
+        private void Update()
+        {
+            if (mProbeBatch != null || mLoadTask == null || !mLoadTask.IsCompleted)
+                return;
+
+            Task<ProbeBatch> completedTask = mLoadTask;
+            mLoadTask = null;
+
+            if (completedTask.IsFaulted)
+            {
+                Debug.LogException(completedTask.Exception);
+                return;
+            }
+
+            ProbeBatch loaded = completedTask.Result;
+            if (mIsDestroyed)
+            {
+                loaded?.Release();
+                return;
+            }
+
+            mProbeBatch = loaded;
+            TryAddToSimulator();
         }
 
         private void OnDestroy()
         {
+            mIsDestroyed = true;
+
             if (mProbeBatch != null)
             {
+                TryRemoveFromSimulator();
                 mProbeBatch.Release();
+                mProbeBatch = null;
+            }
+            else if (mLoadTask != null)
+            {
+                mLoadTask.ContinueWith(static t =>
+                {
+                    if (t.Status == TaskStatus.RanToCompletion)
+                        t.Result?.Release();
+                });
+                mLoadTask = null;
             }
         }
 
         private void OnEnable()
         {
-            SteamAudioManager.Simulator.AddProbeBatch(mProbeBatch);
+            TryAddToSimulator();
         }
 
         private void OnDisable()
         {
-            if (SteamAudioManager.Simulator != null)
+            TryRemoveFromSimulator();
+        }
+
+        private void TryAddToSimulator()
+        {
+            if (mAddedToSimulator || !isActiveAndEnabled || mProbeBatch == null || mProbeBatch.Get() == IntPtr.Zero)
+                return;
+
+            if (SteamAudioManager.Singleton != null && SteamAudioManager.Simulator != null)
+            {
+                SteamAudioManager.Simulator.AddProbeBatch(mProbeBatch);
+                mAddedToSimulator = true;
+            }
+        }
+
+        private void TryRemoveFromSimulator()
+        {
+            if (!mAddedToSimulator || mProbeBatch == null)
+                return;
+
+            if (SteamAudioManager.Singleton != null && SteamAudioManager.Simulator != null)
             {
                 SteamAudioManager.Simulator.RemoveProbeBatch(mProbeBatch);
             }
+            mAddedToSimulator = false;
         }
 
         void OnDrawGizmosSelected()

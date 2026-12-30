@@ -43,6 +43,10 @@ Held-tool actions validate the active living holder and, for aimed tools,
 the supplied aim. The server applies effects and weaknesses and replicates
 the resulting Entity state. Equipment-specific contracts include the following.
 
+- Flashlight replicates its server-owned power state (`isOn`) to all peers and
+  persists it in saves (`PrefabId = 46`). Switching slots or dying turns it off;
+  normal drops preserve power, and `Remote` toggles dropped instances
+  server-side.
 - Flashbang checks charge and cooldown. Replicated charge and a transient
   pulse represent accepted use.
 - Teleporter and ReturnTeleporter each spend 50 of 100 charge on successful
@@ -64,17 +68,20 @@ Movement, crouch stance and `currentNoiseRadius` are owner-authoritative.
 Peers apply the initial crouch capsule on spawn. Server validation of
 displacement, grounded state and head clearance is absent.
 
-`PlayerAudio` predicts the owner's footsteps and requests remote playback
-through unreliable owner-only RPCs. The server checks living, unfrozen and
-uncaptured state, a valid clip, finite pitch in 0.8–1.2 and a minimum interval
-of 0.24 seconds. The owner ignores the accepted echo. Late joiners hear
-future steps.
+`PlayerAudio` predicts the owner's footsteps and landing impacts and requests
+remote playback through unreliable owner-only RPCs. The server checks living,
+unfrozen and uncaptured state, a valid clip, finite pitch in 0.72–1.25, finite
+volume scale in 0.2–1.3 and a minimum interval of 0.24 seconds. The owner
+ignores the accepted echo. Late joiners hear future steps.
 
-Server-owned equipment state drives continuous gameplay noise. Decoded
-microphone RMS above the threshold (default 0.04) refreshes a short-lived
-server noise window for AI. Steam Audio spatializes playback independently.
-Source binding, additive acoustic volumes and coverage are in
-[Steam Audio](STEAM_AUDIO.md).
+Server-owned equipment state drives continuous gameplay noise. Local voice
+activation uses the player's configured `voiceNoiseThreshold` (default 0.04)
+with a short release hold, while living players' decoded microphone RMS above
+the server threshold (default 0.04) refreshes a short-lived server noise window
+for AI. `VoiceChat` replicates `ownerSteamId` so late joiners receive
+client-to-Steam volume mappings, and `WalkieTalkie` mixes concurrent speakers
+per sender. Steam Audio spatializes playback independently. Source binding,
+additive acoustic volumes and coverage are in [Steam Audio](STEAM_AUDIO.md).
 
 ## Timed presentation and late joins
 

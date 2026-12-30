@@ -163,6 +163,7 @@ namespace Player
         override protected void ReviveEntity()
         {
             Debug.Log($"---Human: Reviving myself");
+            if (source != null && source.isPlaying) source.Stop();
             ToggleRagdoll(false);
             if (IsOwner)
             {
@@ -201,7 +202,7 @@ namespace Player
 
         private void PlayDeathSound()
         {
-            source.Play();
+            if (source != null) source.Play();
         }
     }
 }

@@ -64,6 +64,8 @@ public class GameManager : NetworkBehaviour
 
     private EnemySpawner spawner;
     private Coroutine stopMissionRoutine;
+    private Coroutine spawnMissionEnemiesRoutine;
+    private Coroutine environmentGiRoutine;
     private readonly Dictionary<ulong, Coroutine> lobbyRespawnRoutines = new();
     private const float LobbyRespawnDelay = 5f;
     private readonly List<Enemy.Enemy> missionTargets = new();
@@ -117,6 +119,7 @@ public class GameManager : NetworkBehaviour
         SceneManager.sceneUnloaded -= OnAnySceneUnloaded;
         RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
         RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+        CancelMissionStartupRoutines();
         RestoreSuppressedTerrains();
         RestoreTrackedPlayerCamera();
     }
@@ -171,6 +174,7 @@ public class GameManager : NetworkBehaviour
         }
         if (stopMissionRoutine != null) StopCoroutine(stopMissionRoutine);
         stopMissionRoutine = null;
+        CancelMissionStartupRoutines();
         missionName = string.Empty;
         CancelAllLobbyRespawns();
         ClearMissionTargets();
@@ -325,6 +329,7 @@ public class GameManager : NetworkBehaviour
     private void BeginStopMission(bool timeExpired, bool teamWiped = false)
     {
         if (!IsServer || !hasStartedMission.Value || stopMissionRoutine != null) return;
+        CancelSpawnMissionEnemiesRoutine();
         if (IsSpawned) isResolvingMission.Value = true;
         stopMissionRoutine = StartCoroutine(StopMissionClock(timeExpired, teamWiped));
     }
@@ -647,14 +652,90 @@ public class GameManager : NetworkBehaviour
             UpdateLocalSceneRpc(sceneName);
         }
 
-        missionEnemiesReady = spawner.SpawnEnemies(dangerLevels, sceneName == CampaignProgression.FinalMissionName, sceneName);
-        if (!missionEnemiesReady)
+        CancelSpawnMissionEnemiesRoutine();
+        spawnMissionEnemiesRoutine = StartCoroutine(SpawnMissionEnemiesStaggeredRoutine(
+            sceneName,
+            sceneName == CampaignProgression.FinalMissionName));
+    }
+
+    private IEnumerator SpawnMissionEnemiesStaggeredRoutine(string sceneName, bool finalMission)
+    {
+        // Let scene activation settle before running NavMesh queries and instantiating monsters.
+        yield return null;
+
+        if (!IsServer || !hasStartedMission.Value || IsResolvingMission ||
+            !missionScene.IsValid() || !missionScene.isLoaded)
         {
+            spawnMissionEnemiesRoutine = null;
+            yield break;
+        }
+
+        if (SceneManager.GetActiveScene() != missionScene)
+        {
+            SceneManager.SetActiveScene(missionScene);
+        }
+
+        if (!spawner.TryPrepareSpawnPlan(dangerLevels, finalMission, sceneName,
+            out GameObject[] prefabs, out Vector3[] positions))
+        {
+            spawnMissionEnemiesRoutine = null;
             Debug.LogError("Mission target setup failed; returning to the base without awarding progress.");
             BeginStopMission(false);
-            return;
+            yield break;
         }
+
+        for (int i = 0; i < prefabs.Length; i++)
+        {
+            if (!IsServer || !hasStartedMission.Value || IsResolvingMission ||
+                !missionScene.IsValid() || !missionScene.isLoaded)
+            {
+                spawnMissionEnemiesRoutine = null;
+                yield break;
+            }
+
+            spawner.SpawnPreparedEnemy(prefabs[i], positions[i]);
+            if (i + 1 < prefabs.Length)
+            {
+                yield return null;
+            }
+        }
+
+        missionEnemiesReady = true;
+        spawnMissionEnemiesRoutine = null;
         TryUnlockEndReturn();
+    }
+
+    private void CancelSpawnMissionEnemiesRoutine()
+    {
+        if (spawnMissionEnemiesRoutine != null)
+        {
+            StopCoroutine(spawnMissionEnemiesRoutine);
+            spawnMissionEnemiesRoutine = null;
+        }
+    }
+
+    private void CancelMissionStartupRoutines()
+    {
+        CancelSpawnMissionEnemiesRoutine();
+        if (environmentGiRoutine != null)
+        {
+            StopCoroutine(environmentGiRoutine);
+            environmentGiRoutine = null;
+        }
+    }
+
+    private void ScheduleEnvironmentGiUpdate()
+    {
+        if (!isActiveAndEnabled) return;
+        if (environmentGiRoutine != null) return;
+        environmentGiRoutine = StartCoroutine(DeferredEnvironmentGiUpdateRoutine());
+    }
+
+    private IEnumerator DeferredEnvironmentGiUpdateRoutine()
+    {
+        yield return null;
+        environmentGiRoutine = null;
+        DynamicGI.UpdateEnvironment();
     }
 
     private void ApplyMissionSceneActive(Scene loadedScene)
@@ -667,7 +748,7 @@ public class GameManager : NetworkBehaviour
         }
         EnsurePortalSubscription();
         SyncLocalPlayerProbeScene();
-        DynamicGI.UpdateEnvironment();
+        ScheduleEnvironmentGiUpdate();
     }
 
     private void RestoreLobbySceneActive()
@@ -682,7 +763,7 @@ public class GameManager : NetworkBehaviour
             }
             SetActiveProbeScene(lobbyScene);
         }
-        DynamicGI.UpdateEnvironment();
+        ScheduleEnvironmentGiUpdate();
     }
 
     private void EnsurePortalSubscription()

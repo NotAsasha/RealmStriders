@@ -27,7 +27,10 @@ failure stays in Menu with feedback and can be retried.
 and spawns the pre-rolled roster. WorldChooser uses GameManager's cached
 spawner for both ordinary rolls and the End preview. End's explicit prefab
 roster keeps the preview and actual encounters aligned. The spawner validates
-the full prefab/position plan before instantiating. GameManager tracks
+the full prefab/position plan before instantiating, and `GameManager` staggers
+the validated instantiations across frames (one enemy per frame) and defers
+`DynamicGI.UpdateEnvironment()` by one frame so additive mission activation
+does not spike a single frame. GameManager tracks
 `Entity.CapturedServer` separately from the remaining enemy list. Success
 requires the full roster to spawn and be captured and a living player to be
 at the base at closure.
@@ -117,18 +120,24 @@ uses it for the slot star. `CampaignRatingDisplay` observes rating and
 completion, updates the assigned OverRating panel, and formats total stars to
 one decimal place. See the [End selection rules](GAME_DESIGN.md#campaign-completion).
 
-`SettingsFile` owns local input, sensitivity, audio, graphics and crouch mode.
-Menu and Pause share the settings. Apply saves pending values, including Restore
-Defaults, and closing discards them. Master volume previews through
-`AudioListener.volume`. Hold is the default crouch mode, including for older
-settings. Graphics controls cover quality, display, VSync, frame rate and
-shadows.
+`SettingsFile` owns local input, sensitivity, audio (master volume, voice mode
+and `voiceNoiseThreshold`, defaulting to `0.04` including for older settings),
+graphics and crouch mode. Menu and Pause share the settings, including the live
+microphone level preview on the Sound page. Apply saves pending values,
+including Restore Defaults, and closing discards them. Master volume previews
+through `AudioListener.volume`. Hold is the default crouch mode, including for
+older settings, and `Off` is the default upscaling mode (`UpscalingMode.Off`).
+Graphics controls cover quality, display, VSync, frame rate, shadows, upscaling
+and film noise.
 
 `TerrainGraphicsQuality` scales grass on the assigned Terrain instance in
 Field and Menu at enable and when graphics settings apply. Performant uses
 30% of authored density and 50% of detail distance, Balanced uses 65% and 75%,
 and High Fidelity uses the authored values. The component preserves TerrainData
-and restores authored values on disable.
+and restores authored values on disable. `World3Terrain.asset` uses GPU-instanced
+crossed-quad grass detail prototypes (`FieldInstancedGrass.shader`) in
+`CoverageMode` so camera creation and portal rendering avoid legacy CPU detail
+mesh rebuilds.
 
 ## Casino slot machine and gate
 
@@ -200,13 +209,22 @@ and [ceiling clock authoring](CONTENT_PIPELINE.md#tutorial-ceiling-clock).
   intended for on-screen views and is too expensive to repeat for a portal image,
   especially in Field.
 - Reserve renderer index 1 for `URP-Radar-Renderer` in each quality asset.
-  It uses Forward with the RadarOnly marker pass. Main renderers use Auto
-  intermediate textures. Fog and distortion passes request intermediates
-  only for eligible cameras and active effects. Equipment and scene shaders
-  still sample depth/opaque textures.
+  It uses Forward+ with the RadarOnly marker pass. All three quality main
+  renderers (`URP-HighFidelity-Renderer`, `URP-Balanced-Renderer`,
+  `URP-Performant-Renderer`) use `ForwardPlus` and Auto intermediate textures.
+  Both volumetric fog renderer features — `VolumetricFogRenderFeature`
+  (`SciFiFogRenderFeature.cs` / `VolumetricFox.shader`) and
+  `VolumetricFogRendererFeature` (`com.cqf.urpvolumetricfog`) — are intentionally
+  kept active for visuals and must not be removed. Fog and distortion passes
+  request intermediates only for eligible cameras and active effects. Equipment
+  and scene shaders still sample depth/opaque textures.
 - `GameplayShaderWarmup` loads and retains `Resources/GameplayShaderVariants`
-  before the first scene, skips graphics-less servers, and skips legacy
-  `ShaderVariantCollection.WarmUp()` on `Direct3D12` to avoid the Unity 6000.7
-  `ConstantBuffersD3D12::ResizeConstantBuffers` crash (`UUM-162764`). Build-time
-  generation, shader settings and Player verification are in the
-  [content pipeline](CONTENT_PIPELINE.md#shader-warmup).
+  and `Resources/GameplayGraphicsStates` (`GraphicsStateCollection`) before the
+  first scene, with `PlayerSettings.keepLoadedShadersAlive` enabled so loaded
+  shaders survive scene unloads. During `SteamBoot`, `BootstrapManager` drives
+  `GameplayShaderWarmup.WarmUpProgressivelyRoutine()` to precompile DX12 PSOs
+  asynchronously via `GraphicsStateCollection.WarmUpProgressively` while
+  continuing to skip legacy `ShaderVariantCollection.WarmUp()` on `Direct3D12`
+  to avoid the Unity 6000.7 `ConstantBuffersD3D12::ResizeConstantBuffers` crash
+  (`UUM-162764`). Build-time generation, PSO tracing, shader settings and Player
+  verification are in the [content pipeline](CONTENT_PIPELINE.md#shader-warmup).

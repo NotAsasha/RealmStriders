@@ -24,6 +24,8 @@ namespace Player.Movement
 
         [Header("Audio")]
         [SerializeField] private AudioListener audioListener;
+        [SerializeField] private Player.Audio.RetroHorrorAudioFX retroAudioFx;
+        [SerializeField] private AudioSource startAnimationAudio;
         public Transform AudioListenerTransform => audioListener != null ? audioListener.transform : null;
 
         [Header("Settings")]
@@ -35,7 +37,11 @@ namespace Player.Movement
 
         [Header("First-person visibility")]
         [SerializeField] private Renderer[] firstPersonHiddenRenderers = System.Array.Empty<Renderer>();
-        private UnityEngine.Rendering.ShadowCastingMode[] originalShadowModes;
+        [SerializeField] private Renderer[] interactionHiddenRenderers = System.Array.Empty<Renderer>();
+        private UnityEngine.Rendering.ShadowCastingMode[] originalFirstPersonShadowModes;
+        private UnityEngine.Rendering.ShadowCastingMode[] originalInteractionShadowModes;
+        private bool hideFirstPersonRenderers;
+        private bool hideInteractionRenderers;
 
         private Vector3 GameplayPosition => startPosition + (movement != null
             ? new Vector3(0f, movement.CrouchCameraOffset, movement.IsCrouching ? crouchCameraForward : 0f)
@@ -77,11 +83,18 @@ namespace Player.Movement
         {
             if (!IsOwner)
             {
+                if (audioListener != null) audioListener.enabled = false;
+                if (retroAudioFx != null) retroAudioFx.enabled = false;
+                if (startAnimationAudio != null) startAnimationAudio.Stop();
                 gameObject.SetActive(false);
                 return;
             }
 
             SetupSingleton();
+
+            if (audioListener != null) audioListener.enabled = true;
+            if (retroAudioFx != null) retroAudioFx.enabled = true;
+            if (startAnimationAudio != null && startAnimationAudio.clip != null) startAnimationAudio.Play();
 
 #if STEAMAUDIO_ENABLED
             // The owner camera appears after scene load, when Steam Audio searches for its listener.
@@ -98,7 +111,7 @@ namespace Player.Movement
             human = PlayerMovement.Instance.human;
             if (inventory == null) inventory = GetComponentInParent<Inventory>();
             CacheFirstPersonVisibility();
-            SetFirstPersonVisibility(true);
+            SetLocalRendererVisibility(true, false);
 
             SettingsFile file = (SettingsFile)GameFileHandler.Instance.SearchForFileByName("Settings");
             mouseSensitivity = file.save.sensValue;
@@ -127,7 +140,9 @@ namespace Player.Movement
             if (SteamAudio.SteamAudioManager.Singleton != null)
                 SteamAudio.SteamAudioManager.NotifyAudioListenerChangedTo(null);
 #endif
-            SetFirstPersonVisibility(false);
+            if (retroAudioFx != null) retroAudioFx.enabled = false;
+            if (audioListener != null) audioListener.enabled = false;
+            SetLocalRendererVisibility(false, false);
             ClearAimCache();
             CleanupInputHandlers();
             ItemOutlineRegistry.ClearAll();
@@ -158,24 +173,67 @@ namespace Player.Movement
 
         private void CacheFirstPersonVisibility()
         {
-            originalShadowModes = new UnityEngine.Rendering.ShadowCastingMode[firstPersonHiddenRenderers.Length];
-            for (int i = 0; i < firstPersonHiddenRenderers.Length; i++)
+            originalFirstPersonShadowModes = CacheShadowModes(firstPersonHiddenRenderers);
+            originalInteractionShadowModes = CacheShadowModes(interactionHiddenRenderers);
+        }
+
+        private static UnityEngine.Rendering.ShadowCastingMode[] CacheShadowModes(Renderer[] renderers)
+        {
+            if (renderers == null || renderers.Length == 0)
+                return System.Array.Empty<UnityEngine.Rendering.ShadowCastingMode>();
+
+            var modes = new UnityEngine.Rendering.ShadowCastingMode[renderers.Length];
+            for (int i = 0; i < renderers.Length; i++)
             {
-                if (firstPersonHiddenRenderers[i] != null)
-                    originalShadowModes[i] = firstPersonHiddenRenderers[i].shadowCastingMode;
+                if (renderers[i] != null)
+                    modes[i] = renderers[i].shadowCastingMode;
             }
+            return modes;
         }
 
         private void SetFirstPersonVisibility(bool firstPerson)
         {
-            if (originalShadowModes == null) return;
-            for (int i = 0; i < firstPersonHiddenRenderers.Length; i++)
+            hideFirstPersonRenderers = firstPerson;
+            ApplyLocalRendererVisibility();
+        }
+
+        private void SetLocalRendererVisibility(bool hideFirstPerson, bool hideInteraction)
+        {
+            hideFirstPersonRenderers = hideFirstPerson;
+            hideInteractionRenderers = hideInteraction;
+            ApplyLocalRendererVisibility();
+        }
+
+        private void ApplyLocalRendererVisibility()
+        {
+            RestoreShadowModes(firstPersonHiddenRenderers, originalFirstPersonShadowModes);
+            RestoreShadowModes(interactionHiddenRenderers, originalInteractionShadowModes);
+
+            // Keep the complete shadow and the rig used by the hands and held equipment.
+            if (hideFirstPersonRenderers)
+                SetShadowMode(firstPersonHiddenRenderers, UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly);
+            if (hideInteractionRenderers)
+                SetShadowMode(interactionHiddenRenderers, UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly);
+        }
+
+        private static void RestoreShadowModes(Renderer[] renderers, UnityEngine.Rendering.ShadowCastingMode[] originalModes)
+        {
+            if (renderers == null || originalModes == null) return;
+            int count = Mathf.Min(renderers.Length, originalModes.Length);
+            for (int i = 0; i < count; i++)
             {
-                if (firstPersonHiddenRenderers[i] == null) continue;
-                // Keep the complete shadow and the rig used by the hands and held equipment.
-                firstPersonHiddenRenderers[i].shadowCastingMode = firstPerson
-                    ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly
-                    : originalShadowModes[i];
+                if (renderers[i] != null)
+                    renderers[i].shadowCastingMode = originalModes[i];
+            }
+        }
+
+        private static void SetShadowMode(Renderer[] renderers, UnityEngine.Rendering.ShadowCastingMode mode)
+        {
+            if (renderers == null) return;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null)
+                    renderers[i].shadowCastingMode = mode;
             }
         }
 
@@ -360,7 +418,6 @@ namespace Player.Movement
 
             transform.position = cameraPoint.position;
             transform.rotation = cameraPoint.rotation;
-            SetFirstPersonVisibility(false);
         }
 
         public void StopInteraction()
@@ -385,7 +442,9 @@ namespace Player.Movement
         {
             if (movement == null) return;
             movement.isInInteraction = isInteracting;
-            if (!isInteracting) SetFirstPersonVisibility(true);
+            hideInteractionRenderers = isInteracting;
+            if (isInteracting) hideFirstPersonRenderers = true;
+            ApplyLocalRendererVisibility();
             movement.onInteractionStateChanged?.Invoke(isInteracting);
             if (isInteracting)
                 movement.SwitchToInteractionControls();
@@ -430,7 +489,7 @@ namespace Player.Movement
             // Вмикаємо менеджер спостереження
             if (spectatorController != null)
             {
-                SetFirstPersonVisibility(false);
+                SetLocalRendererVisibility(false, false);
                 spectatorController.StartSpectating(this.transform);
             }
         }

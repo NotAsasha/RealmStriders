@@ -58,8 +58,8 @@ namespace Assets.Player.UI
         private void Awake()
         {
             CacheBrackets();
-            // Start each tape at a believable archival offset (e.g. 00:04:12:00 .. 00:19:48:00)
-            elapsedTapeSeconds = Random.Range(240f, 1188f);
+            // Start the game at zero seconds, 
+            elapsedTapeSeconds = 0;
             if (modeMetaText != null)
             {
                 modeMetaText.text = normalMetaLabel;

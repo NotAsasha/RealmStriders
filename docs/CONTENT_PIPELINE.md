@@ -115,9 +115,13 @@ the camera's parallax margin when editing the visible backdrop.
 
 Field and Menu Terrain objects have `TerrainGraphicsQuality` with an explicit
 Terrain reference. Author the High Fidelity density/distance on the Terrain and
-the lower-tier multipliers on that component. Keep grass detail prototypes'
-`Use Density Scaling` enabled so density settings can affect them. Do not reduce
-the shared TerrainData's painted detail layers to implement a quality tier.
+the lower-tier multipliers on that component. `World3Terrain.asset` uses
+GPU-instanced crossed-quad grass mesh prototypes (`PF_FieldGrass01`,
+`PF_FieldGrass02` with `FieldInstancedGrass.shader`) in `CoverageMode`
+(`useLegacyDetailDistribution` disabled in Quality Settings). Keep grass detail
+prototypes' `Use Density Scaling` and `Use GPU Instancing` enabled so quality
+scaling works without legacy CPU detail mesh stalls. Do not reduce the shared
+TerrainData's painted detail layers to implement a quality tier.
 
 When adding a quality tier, keep `URP-Radar-Renderer` at renderer index 1 and
 the scene renderer at index 0. Radar cameras use index 1 with post-processing
@@ -133,10 +137,20 @@ configure visibilityOccluders to match structural collision layers.
 Keep **Strip Unused Post Processing Variants** disabled in the URP Graphics
 settings. With the current volume setup, enabling it removes a post-processing
 variant required by Lobby Bloom in the Player, despite the effect working in
-Editor Play Mode. Regular **Strip Unused Variants** remains enabled. When
-revisiting post-process stripping, compare Bloom on/off in an actual Player;
-the presence of Bloom.shader in the build alone does not prove the required
-UberPost variant survived.
+Editor Play Mode. Regular **Strip Unused Variants** and **Strip 2D Unused
+Variants** remain enabled. Keep `PlayerSettings.keepLoadedShadersAlive` enabled
+so shaders are not evicted and reloaded between scene transitions. Keep all
+three quality renderers (`URP-HighFidelity-Renderer`, `URP-Balanced-Renderer`,
+`URP-Performant-Renderer`) on `ForwardPlus` so builds do not compile duplicate
+Deferred+ variants or rebuild pipelines when changing quality. When revisiting
+post-process stripping, compare Bloom on/off in an actual Player; the presence
+of Bloom.shader in the build alone does not prove the required UberPost variant
+survived.
+
+Keep **both** volumetric fog renderer features active for visuals:
+`VolumetricFogRenderFeature` (`Assets/Shaders/SciFiFogRenderFeature.cs` /
+`VolumetricFox.shader`) and `VolumetricFogRendererFeature`
+(`com.cqf.urpvolumetricfog`). Do not remove either feature as a duplicate.
 
 Graphics > Shader Build Settings overrides `_ FOG_LINEAR FOG_EXP FOG_EXP2` to
 `dynamic_branch`. Fog modes remain available without separate shader variants.
@@ -184,8 +198,13 @@ volumetric-fog shadow modes; keep these in sync with their shader pragmas.
 
 Verify a cold start and first use of each effect in a Development Player on each
 target graphics API, with the Profiler checking `Shader.CreateGPUProgram` and
-`CreateGraphicsGraphicsPipelineImpl`. Editor caches alone do not prove coverage.
-Shader variant warmup reduces first-use compilation; on DX12, Vulkan and Metal,
-exact vertex layouts/render states can still require additional PSOs. Trace and
-warm a representative GraphicsStateCollection on target hardware if profiling
-shows remaining shader stalls.
+`CreateGraphicsGraphicsPipelineImpl` (clear `%LOCALAPPDATA%\NVIDIA\DXCache` or
+`D3DSCache` before cold tests). Legacy `ShaderVariantCollection.WarmUp()` is
+skipped on Direct3D12 because of `UUM-162764`; instead, `SteamBoot` runs
+`GameplayShaderWarmup.WarmUpProgressivelyRoutine()` over
+`Assets/Resources/GameplayGraphicsStates.graphicsstate` using Unity 6's async
+`GraphicsStateCollection.WarmUpProgressively`. Refresh this collection after
+major shader or renderer changes via **Tools → Rendering → PSO Trace → Start
+Trace (Play Mode)** / **Stop and Merge into Resources**, or by launching a
+Development Player with `-trace-pso` and merging the saved
+`GameplayGraphicsStates_Traced.graphicsstate` from `persistentDataPath`.

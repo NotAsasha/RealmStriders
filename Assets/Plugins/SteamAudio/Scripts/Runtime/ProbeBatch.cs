@@ -78,15 +78,22 @@ namespace SteamAudio
         }
 
         public ProbeBatch(Context context, SerializedData dataAsset)
+            : this(context, dataAsset != null ? dataAsset.data : null, dataAsset != null ? dataAsset.name : "<null>")
+        {
+        }
+
+        public ProbeBatch(Context context, byte[] data, string assetName)
         {
             mContext = context;
+            if (data == null || data.Length == 0)
+                return;
 
-            var serializedObject = new SerializedObject(context, dataAsset);
+            var serializedObject = new SerializedObject(context, data);
 
             var status = API.iplProbeBatchLoad(context.Get(), serializedObject.Get(), out mProbeBatch);
             if (status != Error.Success)
             {
-                Debug.LogError(string.Format("Unable to load Probe Batch from {0}.", dataAsset.name));
+                Debug.LogError(string.Format("Unable to load Probe Batch from {0}.", assetName));
                 mProbeBatch = IntPtr.Zero;
             }
 
@@ -139,7 +146,8 @@ namespace SteamAudio
 
         public void Commit()
         {
-            API.iplProbeBatchCommit(mProbeBatch);
+            if (mProbeBatch != IntPtr.Zero)
+                API.iplProbeBatchCommit(mProbeBatch);
         }
 
         public void RemoveData(BakedDataIdentifier identifier)

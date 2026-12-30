@@ -275,6 +275,7 @@ namespace Player.Movement
             jumpRequested = false;
             suppressCrouchToggle = true;
             controls.Gameplay.Interact.Enable();
+            controls.Gameplay.Voice.Enable();
             controls.UI.Enable();
         }
 
@@ -419,7 +420,12 @@ namespace Player.Movement
 
             if (player.isGrounded && horizontalVelocity.sqrMagnitude > 0.09f)
             {
-                playerAudio.PlayFootstep(IsCrouching ? (isRunning ? 0.5f : 0.7f) : (isRunning ? 0.3f : 0.5f));
+                if (playerAudio != null)
+                {
+                    float stepInterval = IsCrouching ? (isRunning ? 0.5f : 0.7f) : (isRunning ? 0.3f : 0.5f);
+                    float stepVolume = IsCrouching ? (isRunning ? 0.72f : 0.42f) : (isRunning ? 1.15f : 0.85f);
+                    playerAudio.PlayFootstep(stepInterval, stepVolume);
+                }
                 targetNoise = IsCrouching ? (isRunning ? walkNoiseRadius : walkNoiseRadius * crouchNoiseMultiplier) :
                     (isRunning ? runNoiseRadius : walkNoiseRadius);
                 if (inventory != null)
@@ -449,6 +455,10 @@ namespace Player.Movement
                 // Якщо в попередньому кадрі ми падали, а тепер на землі — це момент приземлення
                 if (!wasGrounded)
                 {
+                    if (maxFallSpeedThisFlight > 2.5f && playerAudio != null)
+                    {
+                        playerAudio.PlayLandingFootstep(maxFallSpeedThisFlight);
+                    }
                     if (enableFallDamage && maxFallSpeedThisFlight > safeFallSpeed)
                     {
                         ApplyFallDamage(maxFallSpeedThisFlight);

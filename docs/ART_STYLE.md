@@ -30,13 +30,14 @@ PS1/PS2-era stylization**:
 ## Global rendering pipeline
 
 Main quality renderers live in `Assets/Settings/` (`URP-HighFidelity-Renderer`,
-`URP-Balanced-Renderer`, `URP-Performant-Renderer`). All three share the same
-core feature set, scaling cost per tier:
+`URP-Balanced-Renderer`, `URP-Performant-Renderer`). All three use `ForwardPlus`
+and share the same core feature set, scaling cost per tier:
 
 | Pass / Renderer Feature | Render Event | Purpose | Tier scaling |
 | --- | --- | --- | --- |
 | `SSAO` | Built-in | Contact grounding in dark interiors | On in High Fidelity & Balanced; off in Performant |
-| `VolumetricFogRendererFeature` | Built-in | Atmospheric depth in supported realms | On in High Fidelity & Balanced; off in Performant |
+| `VolumetricFogRenderFeature` (`SciFiFogRenderFeature`) | `BeforeRenderingPostProcessing` | Custom ray-marched atmospheric fog (`VolumetricFox.shader`, driven by `SciFiFogVolume`) | On in High Fidelity; **intentionally kept alongside `VolumetricFogRendererFeature` for visuals** |
+| `VolumetricFogRendererFeature` (`com.cqf.urpvolumetricfog`) | Built-in | Volumetric light-scattering fog in supported realms | On in High Fidelity & Balanced; off in Performant; **intentionally kept alongside `SciFiFogRenderFeature` for visuals** |
 | `ItemOutlineFeature` | `550` (`AfterRenderingPostProcessing` pre-composite) | Proximity white-cyan outline on lying `Item` pickups (Rendering Layer 8) | Active on all tiers; skips frames with no nearby items |
 | `Painterly Fullscreen` | Post-processing | Subtle directional brush and tone simplification (`PainterlyFullscreen.shader`) | Active on all tiers |
 | `PortalDistortionFeature` | Post-processing | Spatial portal distortion | Active on all tiers |
@@ -209,9 +210,13 @@ time via zero-GC `OnAudioFilterRead`:
   for untagged passes) and rebuild via **`Tools/Rendering/Rebuild Gameplay Shader Variants`**.
 - [GameplayShaderWarmup.cs](../Assets/Scripts/GameplayShaderWarmup.cs) loads and
   retains [GameplayShaderVariants.shadervariants](../Assets/Resources/GameplayShaderVariants.shadervariants)
-  at `BeforeSceneLoad` so shaders survive scene unloads and build stripping,
-  while skipping legacy `ShaderVariantCollection.WarmUp()` on `Direct3D12` to
-  avoid the Unity `6000.7` engine crash (`UUM-162764` in
+  and [GameplayGraphicsStates.graphicsstate](../Assets/Resources/GameplayGraphicsStates.graphicsstate)
+  at `BeforeSceneLoad` (with `keepLoadedShadersAlive` enabled) so shaders
+  survive scene unloads and build stripping. During `SteamBoot`,
+  [SteamBoot.cs](../Assets/Steam/SteamBoot.cs) progressively warms DX12 PSOs
+  via `GraphicsStateCollection.WarmUpProgressively` while skipping legacy
+  `ShaderVariantCollection.WarmUp()` on `Direct3D12` to avoid the Unity
+  `6000.7` engine crash (`UUM-162764` in
   `ConstantBuffersD3D12::ResizeConstantBuffers`).
 
 ## Realm style guides

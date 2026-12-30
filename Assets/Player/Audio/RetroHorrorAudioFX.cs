@@ -78,10 +78,19 @@ namespace Player.Audio
         private void Awake()
         {
             sampleRate = Mathf.Max(AudioSettings.outputSampleRate, 22050);
-            ringL = new float[RingFrames];
-            ringR = new float[RingFrames];
             stutterLengthFrames = Mathf.Clamp(Mathf.RoundToInt(sampleRate * 0.055f), 256, RingFrames / 4);
-            dspReady = true;
+        }
+
+        private void OnEnable()
+        {
+            AudioSettings.OnAudioConfigurationChanged += HandleAudioConfigurationChanged;
+            if (ownerNetworkObject != null && ownerNetworkObject.IsSpawned && !ownerNetworkObject.IsOwner)
+            {
+                enabled = false;
+                return;
+            }
+
+            EnsureBuffers();
         }
 
         private void Start()
@@ -89,11 +98,31 @@ namespace Player.Audio
             if (ownerNetworkObject != null && ownerNetworkObject.IsSpawned && !ownerNetworkObject.IsOwner)
             {
                 enabled = false;
+                return;
             }
+
+            EnsureBuffers();
+        }
+
+        private void EnsureBuffers()
+        {
+            if (dspReady) return;
+            sampleRate = Mathf.Max(AudioSettings.outputSampleRate, 22050);
+            ringL = new float[RingFrames];
+            ringR = new float[RingFrames];
+            stutterLengthFrames = Mathf.Clamp(Mathf.RoundToInt(sampleRate * 0.055f), 256, RingFrames / 4);
+            dspReady = true;
+        }
+
+        private void HandleAudioConfigurationChanged(bool deviceWasChanged)
+        {
+            sampleRate = Mathf.Max(AudioSettings.outputSampleRate, 22050);
+            stutterLengthFrames = Mathf.Clamp(Mathf.RoundToInt(sampleRate * 0.055f), 256, RingFrames / 4);
         }
 
         private void OnDisable()
         {
+            AudioSettings.OnAudioConfigurationChanged -= HandleAudioConfigurationChanged;
             sharedDeathMosh = 0f;
             sharedDread = 0f;
             sharedHeartbeat = 0f;

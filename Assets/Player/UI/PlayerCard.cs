@@ -25,6 +25,7 @@ namespace Player.UI
         private void OnEnable()
         {
             VoiceVolumeManager.OnVolumeChanged += OnVolumeChangedExternally;
+            VoiceVolumeManager.OnPlayerRegistered += OnPlayerRegistered;
             InitializeSlider();
             UpdateKickButtonVisibility();
         }
@@ -32,6 +33,7 @@ namespace Player.UI
         private void OnDisable()
         {
             VoiceVolumeManager.OnVolumeChanged -= OnVolumeChangedExternally;
+            VoiceVolumeManager.OnPlayerRegistered -= OnPlayerRegistered;
         }
 
         private void OnDestroy()
@@ -91,7 +93,16 @@ namespace Player.UI
 
             volumeSlider.minValue = 0f;
             volumeSlider.maxValue = VoiceVolumeManager.MAX_VOLUME;
-            volumeSlider.value = VoiceVolumeManager.GetVolumeBySteamId(linkedPlayer.playerSteamId);
+            volumeSlider.SetValueWithoutNotify(VoiceVolumeManager.GetVolumeBySteamId(linkedPlayer.playerSteamId));
+        }
+
+        private void OnPlayerRegistered(ulong clientId, SteamId steamId)
+        {
+            if (linkedPlayer == null || volumeSlider == null || linkedPlayer.playerSteamId != steamId) return;
+
+            float current = VoiceVolumeManager.GetVolumeBySteamId(steamId);
+            if (!Mathf.Approximately(volumeSlider.value, current))
+                volumeSlider.SetValueWithoutNotify(current);
         }
 
         /// <summary>

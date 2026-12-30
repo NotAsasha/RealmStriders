@@ -14,6 +14,13 @@ namespace Assets.Player.UI
         private SettingsFile settingsFile;
         private InputActionRebindingExtensions.RebindingOperation rebindingOperation;
         private bool isInitialized = false;
+        private bool countedActiveRebind;
+        private static int activeRebindCount;
+
+        public static bool IsAnyRebindingActive => activeRebindCount > 0;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetRebindState() => activeRebindCount = 0;
 
         private void Start()
         {
@@ -43,6 +50,7 @@ namespace Assets.Player.UI
 
         private void OnDestroy()
         {
+            ReleaseActiveRebindCount();
             rebindingOperation?.Dispose();
         }
 
@@ -62,6 +70,12 @@ namespace Assets.Player.UI
         public void StartRebinding(bool ignoreMouse = true)
         {
             if (rebindingOperation != null && rebindingOperation.started) return;
+
+            if (!countedActiveRebind)
+            {
+                countedActiveRebind = true;
+                activeRebindCount++;
+            }
 
             buttonText.text = waitingForInputText;
             actionToBind.action.Disable();
@@ -103,9 +117,17 @@ namespace Assets.Player.UI
 
         private void CleanUpRebind()
         {
+            ReleaseActiveRebindCount();
             rebindingOperation?.Dispose();
             rebindingOperation = null;
             actionToBind.action.Enable();
+        }
+
+        private void ReleaseActiveRebindCount()
+        {
+            if (!countedActiveRebind) return;
+            countedActiveRebind = false;
+            activeRebindCount = Mathf.Max(0, activeRebindCount - 1);
         }
 
         public void Update()

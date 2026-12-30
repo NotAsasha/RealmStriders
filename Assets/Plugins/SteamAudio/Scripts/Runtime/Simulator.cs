@@ -58,12 +58,14 @@ namespace SteamAudio
 
         public void AddProbeBatch(ProbeBatch probeBatch)
         {
-            API.iplSimulatorAddProbeBatch(mSimulator, probeBatch.Get());
+            if (probeBatch != null && probeBatch.Get() != IntPtr.Zero)
+                API.iplSimulatorAddProbeBatch(mSimulator, probeBatch.Get());
         }
 
         public void RemoveProbeBatch(ProbeBatch probeBatch)
         {
-            API.iplSimulatorRemoveProbeBatch(mSimulator, probeBatch.Get());
+            if (probeBatch != null && probeBatch.Get() != IntPtr.Zero)
+                API.iplSimulatorRemoveProbeBatch(mSimulator, probeBatch.Get());
         }
 
         public void SetSharedInputs(SimulationFlags flags, SimulationSharedInputs sharedInputs)

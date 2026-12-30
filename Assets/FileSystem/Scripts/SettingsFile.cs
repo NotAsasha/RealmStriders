@@ -54,6 +54,7 @@ namespace FileSystem.Scripts
             hasSettings |= HasField(json, nameof(SettingsSave.upscalingMode), JTokenType.Integer, requireUpscaling);
             hasSettings |= HasField(json, nameof(SettingsSave.upscalingQuality), JTokenType.Integer, requireUpscaling);
             hasSettings |= HasField(json, nameof(SettingsSave.filmGrain), JTokenType.Boolean, false);
+            hasSettings |= HasNumber(json, nameof(SettingsSave.voiceNoiseThreshold), false);
             if (!hasSettings) throw new InvalidDataException("The file contains no settings.");
 
             SettingsSave loaded = json.ToObject<SettingsSave>(SaveSerializer);
@@ -65,6 +66,7 @@ namespace FileSystem.Scripts
                 HasField(ReadJsonObject(loaded.rebinds), "bindings", JTokenType.Array, true);
 
             if (loaded.sensValue < 0 || loaded.masterVolume < 0 || loaded.masterVolume > 1 ||
+                loaded.voiceNoiseThreshold < 0f || loaded.voiceNoiseThreshold > 1f ||
                 loaded.qualityLevel < -1 || loaded.resolutionWidth < 0 || loaded.resolutionHeight < 0 ||
                 (loaded.resolutionWidth == 0) != (loaded.resolutionHeight == 0) || loaded.refreshRate < 0 ||
                 loaded.frameRate < -1 || loaded.frameRate == 0 ||
@@ -145,9 +147,25 @@ namespace FileSystem.Scripts
         public int frameRate = 144;
         public int shadowQuality = (int)ShadowQuality.All;
         public VoiceMode voiceMode = VoiceMode.ButtonHold;
+        public float voiceNoiseThreshold = DefaultVoiceNoiseThreshold;
         public CrouchMode crouchMode = CrouchMode.Hold;
-        public UpscalingMode upscalingMode = UpscalingMode.Auto;
+        public UpscalingMode upscalingMode = UpscalingMode.Off;
         public UpscalingQuality upscalingQuality = UpscalingQuality.Quality;
         public bool filmGrain = true;
+
+        public const float DefaultVoiceNoiseThreshold = 0.04f;
+        public const float MaxVoiceNoiseThresholdSetting = 0.25f;
+
+        public static float VoiceNoiseThresholdToSlider(float threshold)
+        {
+            float clamped = Mathf.Clamp(threshold, 0f, MaxVoiceNoiseThresholdSetting);
+            return Mathf.Sqrt(clamped / MaxVoiceNoiseThresholdSetting);
+        }
+
+        public static float SliderToVoiceNoiseThreshold(float sliderValue)
+        {
+            float clamped = Mathf.Clamp01(sliderValue);
+            return clamped * clamped * MaxVoiceNoiseThresholdSetting;
+        }
     }
 }

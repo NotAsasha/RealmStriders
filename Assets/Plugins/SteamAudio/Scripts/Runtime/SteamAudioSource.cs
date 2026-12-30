@@ -336,7 +336,8 @@ namespace SteamAudio
             inputs.hybridReverbTransitionTime = mSettings.hybridReverbTransitionTime;
             inputs.hybridReverbOverlapPercent = mSettings.hybridReverbOverlapPercent / 100.0f;
             inputs.baked = (reflectionsType != ReflectionsType.Realtime) ? Bool.True : Bool.False;
-            inputs.pathingProbes = (pathingProbeBatch != null) ? pathingProbeBatch.GetProbeBatch() : IntPtr.Zero;
+            IntPtr pathingProbesPtr = (pathingProbeBatch != null) ? pathingProbeBatch.GetProbeBatch() : IntPtr.Zero;
+            inputs.pathingProbes = pathingProbesPtr;
             inputs.visRadius = mSettings.bakingVisibilityRadius;
             inputs.visThreshold = mSettings.bakingVisibilityThreshold;
             inputs.visRange = mSettings.bakingVisibilityRange;
@@ -376,7 +377,7 @@ namespace SteamAudio
                     pathing = false;
                     Debug.LogWarningFormat("Pathing probe batch not set, disabling pathing for source {0}.", gameObject.name);
                 }
-                else
+                else if (pathingProbesPtr != IntPtr.Zero)
                 {
                     inputs.flags = inputs.flags | SimulationFlags.Pathing;
                 }

@@ -435,6 +435,8 @@ namespace Steam
 
         private void ResetNetwork()
         {
+            VoiceVolumeManager.ResetAll();
+
             if (NetworkManager.Singleton != null)
             {
                 UnsubscribeNetworkEvents();

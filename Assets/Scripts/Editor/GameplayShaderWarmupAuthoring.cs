@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -10,6 +11,7 @@ namespace Game.Rendering.Editor
     public sealed class GameplayShaderWarmupAuthoring : IPreprocessBuildWithReport
     {
         private const string CollectionPath = "Assets/Resources/GameplayShaderVariants.shadervariants";
+        private const string GraphicsStatesPath = "Assets/Resources/GameplayGraphicsStates.graphicsstate";
 
         public int callbackOrder => -1000;
 
@@ -46,17 +48,28 @@ namespace Game.Rendering.Editor
                 Add(generated, "Assets/Resources/EntityCaptureOverlay.shader", PassType.Normal);
                 Add(generated, "Assets/Base/Portals/CRTPortalScreen.shader", PassType.ScriptableRenderPipeline);
                 Add(generated, "Assets/Base/Portals/PortalDistortionShader.shader", PassType.Normal);
+                Add(generated, "Assets/Base/Portals/ScreenCutoutShader.shader", PassType.Normal);
                 Add(generated, "Assets/Base/SellPoint/CRTShutdownScreen.shader", PassType.Normal);
                 Add(generated, "Assets/Shaders/ScreenShatter.shader", PassType.Normal);
                 Add(generated, "Assets/Shaders/PainterlyFullscreen.shader", PassType.Normal);
                 Add(generated, "Assets/Shaders/EnemyCensorMask.shader", PassType.Normal);
                 Add(generated, "Assets/Shaders/GrungeHorrorCamera.shader", PassType.Normal);
+                Add(generated, "Assets/Shaders/ItemOutlineMask.shader", PassType.Normal);
+                Add(generated, "Assets/Shaders/ItemOutlineMask.shader", PassType.Normal, "INSTANCING_ON");
+                Add(generated, "Assets/Shaders/ItemOutlineComposite.shader", PassType.Normal);
                 Add(generated, "Assets/Base/Misc/billiard/BilliardLamp/VolumetricLightBeam.shader", PassType.Normal);
                 Add(generated, "Assets/Base/Misc/billiard/BilliardLamp/VolumetricDustMotes.shader", PassType.Normal);
                 Add(generated, "Assets/Scenes/Studio/Materials/StudioHazardTape.shader", PassType.Normal);
                 Add(generated, "Assets/Scenes/Studio/Materials/StudioRetroTVScreen.shader", PassType.Normal);
                 Add(generated, "Assets/Scenes/Studio/Materials/StudioTallyHalo.shader", PassType.Normal);
                 Add(generated, "Assets/Scenes/Field/Materials/FieldUfoGroundRing.shader", PassType.Normal);
+                Add(generated, "Assets/Scenes/Field/Materials/FieldDuskSky.shader", PassType.Normal);
+                Add(generated, "Assets/Scenes/Field/Materials/FieldInstancedGrass.shader", PassType.ScriptableRenderPipeline, "INSTANCING_ON");
+                Add(generated, "Assets/Scenes/Field/Materials/FieldInstancedGrass.shader", PassType.ScriptableRenderPipeline, "INSTANCING_ON", "_ADDITIONAL_LIGHTS", "_CLUSTER_LIGHT_LOOP");
+                Add(generated, "Assets/Scenes/Field/Materials/FieldInstancedGrass.shader", PassType.ScriptableRenderPipeline, "INSTANCING_ON", "_MAIN_LIGHT_SHADOWS_CASCADE", "_ADDITIONAL_LIGHTS", "_CLUSTER_LIGHT_LOOP");
+                Add(generated, "Assets/Scenes/End/EndAfterglow.shader", PassType.Normal);
+                Add(generated, "Assets/Scenes/End/EyeCorona.shader", PassType.Normal);
+                Add(generated, "Assets/Scenes/End/EyeCorona.shader", PassType.Normal, "INSTANCING_ON");
 
                 AddOrbitalVariants(generated, "Assets/Scenes/Christmas/Shaders/ChristmasIce.shader");
                 Add(generated, "Assets/Scenes/Christmas/Shaders/ChristmasAurora.shader", PassType.Normal);
@@ -70,11 +83,20 @@ namespace Game.Rendering.Editor
                         Add(generated, "Assets/Scenes/Christmas/Shaders/ChristmasSnowParticle.shader", PassType.Normal, fogKeyword);
                 }
 
-                const string fogPath = "Assets/Shaders/VolumetricFox.shader";
-                Add(generated, fogPath, PassType.Normal);
-                Add(generated, fogPath, PassType.Normal, "_MAIN_LIGHT_SHADOWS");
-                Add(generated, fogPath, PassType.Normal, "_MAIN_LIGHT_SHADOWS_CASCADE");
-                Add(generated, fogPath, PassType.Normal, "_MAIN_LIGHT_SHADOWS_SCREEN");
+                // Both volumetric fog render features are actively used for visuals.
+                const string sciFiFogPath = "Assets/Shaders/VolumetricFox.shader";
+                Add(generated, sciFiFogPath, PassType.Normal);
+                Add(generated, sciFiFogPath, PassType.Normal, "_MAIN_LIGHT_SHADOWS");
+                Add(generated, sciFiFogPath, PassType.Normal, "_MAIN_LIGHT_SHADOWS_CASCADE");
+                Add(generated, sciFiFogPath, PassType.Normal, "_MAIN_LIGHT_SHADOWS_SCREEN");
+
+                const string cqfDownsamplePath = "Packages/com.cqf.urpvolumetricfog/Shaders/DownsampleDepth.shader";
+                Add(generated, cqfDownsamplePath, PassType.Normal);
+                const string cqfVolFogPath = "Packages/com.cqf.urpvolumetricfog/Shaders/VolumetricFog.shader";
+                Add(generated, cqfVolFogPath, PassType.Normal, "_FORWARD_PLUS", "_ADDITIONAL_LIGHTS");
+                Add(generated, cqfVolFogPath, PassType.Normal, "_FORWARD_PLUS", "_MAIN_LIGHT_SHADOWS", "_ADDITIONAL_LIGHTS");
+                Add(generated, cqfVolFogPath, PassType.Normal, "_FORWARD_PLUS", "_MAIN_LIGHT_SHADOWS_CASCADE", "_ADDITIONAL_LIGHTS");
+                Add(generated, cqfVolFogPath, PassType.Normal, "_FORWARD_PLUS", "_MAIN_LIGHT_SHADOWS_CASCADE", "_ADDITIONAL_LIGHTS", "_ADDITIONAL_LIGHT_SHADOWS");
 
                 var existing = AssetDatabase.LoadAssetAtPath<ShaderVariantCollection>(CollectionPath);
                 if (existing == null)
@@ -95,6 +117,67 @@ namespace Game.Rendering.Editor
                 if (!AssetDatabase.Contains(generated))
                     UnityEngine.Object.DestroyImmediate(generated);
             }
+        }
+
+        [MenuItem("Tools/Rendering/PSO Trace/Start Trace (Play Mode)")]
+        public static void StartPsoTrace()
+        {
+            if (!EditorApplication.isPlaying)
+            {
+                Debug.LogWarning("[GameplayShaderWarmup] Enter Play Mode before starting a PSO trace.");
+                return;
+            }
+
+            GameplayShaderWarmup.StartTraceSession();
+        }
+
+        [MenuItem("Tools/Rendering/PSO Trace/Stop and Merge into Resources")]
+        public static void StopAndMergePsoTrace()
+        {
+            GraphicsStateCollection traced = GameplayShaderWarmup.StopTraceSession();
+            if (traced == null)
+            {
+                Debug.LogWarning("[GameplayShaderWarmup] No active PSO trace session.");
+                return;
+            }
+
+            MergeAndSaveGraphicsStateCollection(traced, GraphicsStatesPath);
+        }
+
+        public static void MergeAndSaveGraphicsStateCollection(GraphicsStateCollection traced, string assetPath)
+        {
+            if (traced == null || traced.totalGraphicsStateCount == 0)
+            {
+                Debug.LogWarning("[GameplayShaderWarmup] Traced GraphicsStateCollection is empty; nothing saved.");
+                return;
+            }
+
+            string fullPath = Path.GetFullPath(assetPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
+
+            var merged = new GraphicsStateCollection();
+            if (File.Exists(fullPath))
+            {
+                if (merged.LoadFromFile(fullPath) && merged.graphicsDeviceType != traced.graphicsDeviceType)
+                {
+                    Debug.LogWarning($"[GameplayShaderWarmup] Replacing existing {merged.graphicsDeviceType} collection with {traced.graphicsDeviceType}.");
+                    merged = new GraphicsStateCollection();
+                }
+            }
+
+            merged.graphicsDeviceType = traced.graphicsDeviceType;
+            merged.runtimePlatform = RuntimePlatform.WindowsPlayer;
+            merged.qualityLevelName = traced.qualityLevelName;
+            merged.Append(traced);
+
+            if (!merged.SaveToFile(fullPath))
+            {
+                Debug.LogError($"[GameplayShaderWarmup] Failed to save GraphicsStateCollection to '{assetPath}'.");
+                return;
+            }
+
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+            Debug.Log($"[GameplayShaderWarmup] Saved merged GraphicsStateCollection to '{assetPath}' ({merged.totalGraphicsStateCount} states, {merged.variantCount} variants, API={merged.graphicsDeviceType}).");
         }
 
         private static void AddOrbitalVariants(ShaderVariantCollection collection, string path)

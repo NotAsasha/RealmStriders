@@ -9,6 +9,8 @@ namespace Player.Network
     {
         // Словник: ClientId гравця -> Множник гучності (від 0.0f до 10.0f, де 5.0f = 100%)
         private static readonly Dictionary<ulong, float> playerVolumes = new();
+        // Збережені гучності за SteamId, щоб повзунок працював навіть до завершення синхронізації маппінгу
+        private static readonly Dictionary<SteamId, float> steamVolumes = new();
 
         // Маппінг SteamId <-> NGO ClientId, заповнюється при OnNetworkSpawn кожного VoiceChat
         private static readonly Dictionary<SteamId, ulong> steamToClient = new();
@@ -17,20 +19,55 @@ namespace Player.Network
         // Подія зміни гучності (на випадок, якщо треба оновити UI)
         public static event Action<ulong, float> OnVolumeChanged;
 
+        // Подія реєстрації гравця
+        public static event Action<ulong, SteamId> OnPlayerRegistered;
+
         // Подія відключення гравця
         public static event Action<ulong, SteamId> OnPlayerUnregistered;
 
         public const float DEFAULT_VOLUME = 5.0f;
         public const float MAX_VOLUME = 10.0f;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            ResetAll();
+            OnVolumeChanged = null;
+            OnPlayerRegistered = null;
+            OnPlayerUnregistered = null;
+        }
+
         /// <summary>
         /// Реєструє зв'язок між NGO ClientId та SteamId гравця.
-        /// Викликати з VoiceChat при OnNetworkSpawn.
+        /// Викликати з VoiceChat при OnNetworkSpawn або оновленні ownerSteamId.
         /// </summary>
         public static void RegisterPlayer(ulong clientId, SteamId steamId)
         {
+            if (steamId.Value == 0) return;
+
+            if (clientToSteam.TryGetValue(clientId, out SteamId previousSteam) && previousSteam != steamId)
+            {
+                steamToClient.Remove(previousSteam);
+            }
+            if (steamToClient.TryGetValue(steamId, out ulong previousClient) && previousClient != clientId)
+            {
+                clientToSteam.Remove(previousClient);
+            }
+
             steamToClient[steamId] = clientId;
             clientToSteam[clientId] = steamId;
+
+            if (steamVolumes.TryGetValue(steamId, out float pendingVolume))
+            {
+                playerVolumes[clientId] = pendingVolume;
+                OnVolumeChanged?.Invoke(clientId, pendingVolume);
+            }
+            else if (playerVolumes.TryGetValue(clientId, out float existingVolume))
+            {
+                steamVolumes[steamId] = existingVolume;
+            }
+
+            OnPlayerRegistered?.Invoke(clientId, steamId);
         }
 
         /// <summary>
@@ -43,6 +80,7 @@ namespace Player.Network
                 steamToClient.Remove(steamId);
                 clientToSteam.Remove(clientId);
                 playerVolumes.Remove(clientId);
+                steamVolumes.Remove(steamId);
                 OnPlayerUnregistered?.Invoke(clientId, steamId);
             }
             else
@@ -75,20 +113,33 @@ namespace Player.Network
         {
             volume = Mathf.Clamp(volume, 0.0f, MAX_VOLUME);
             playerVolumes[clientId] = volume;
+            if (clientToSteam.TryGetValue(clientId, out SteamId steamId))
+            {
+                steamVolumes[steamId] = volume;
+            }
             OnVolumeChanged?.Invoke(clientId, volume);
         }
 
         /// <summary>
         /// Встановити гучність через SteamId (зручно для PlayerCard).
+        /// Працює навіть якщо маппінг ClientId ще не синхронізувався.
         /// </summary>
         public static void SetVolumeBySteamId(SteamId steamId, float volume)
         {
+            if (steamId.Value == 0) return;
+
+            volume = Mathf.Clamp(volume, 0.0f, MAX_VOLUME);
+            steamVolumes[steamId] = volume;
+
             if (steamToClient.TryGetValue(steamId, out ulong clientId))
-                SetVolume(clientId, volume);
+            {
+                playerVolumes[clientId] = volume;
+                OnVolumeChanged?.Invoke(clientId, volume);
+            }
         }
 
         /// <summary>
-        /// Отримати поточний множник гучності гравця (за замовчуванням DEFAULT_VOLUME).
+        /// Отримати поточний множник гучності гравця в шкалі слайдера (0..10, де 5 = 100%).
         /// </summary>
         public static float GetVolume(ulong clientId)
         {
@@ -96,11 +147,25 @@ namespace Player.Network
         }
 
         /// <summary>
+        /// Отримати нормалізований множник гучності гравця (0.0 = mute, 1.0 = 100%, 2.0 = 200%).
+        /// </summary>
+        public static float GetNormalizedVolume(ulong clientId)
+        {
+            return GetVolume(clientId) / DEFAULT_VOLUME;
+        }
+
+        /// <summary>
         /// Отримати поточний множник гучності гравця за SteamId.
         /// </summary>
         public static float GetVolumeBySteamId(SteamId steamId)
         {
-            return steamToClient.TryGetValue(steamId, out ulong clientId) ? GetVolume(clientId) : DEFAULT_VOLUME;
+            if (steamToClient.TryGetValue(steamId, out ulong clientId) &&
+                playerVolumes.TryGetValue(clientId, out float volume))
+            {
+                return volume;
+            }
+
+            return steamVolumes.TryGetValue(steamId, out float cachedVolume) ? cachedVolume : DEFAULT_VOLUME;
         }
 
         /// <summary>
@@ -114,8 +179,9 @@ namespace Player.Network
         public static void ResetAll()
         {
             playerVolumes.Clear();
+            steamVolumes.Clear();
             steamToClient.Clear();
             clientToSteam.Clear();
         }
     }
-}
+}
