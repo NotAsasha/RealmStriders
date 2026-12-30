@@ -33,6 +33,8 @@ namespace Player
         [SerializeField] private PlayerNameplate nameplate;
         [SerializeField] private Human human;
 
+        private CaptureTransformationController captureTransformation;
+
         private readonly NetworkVariable<byte> colorIndex = new(
             0,
             NetworkVariableReadPermission.Everyone,
@@ -82,6 +84,11 @@ namespace Player
             if (human != null)
             {
                 human.isDead.OnValueChanged += HandleDeathStateChanged;
+                captureTransformation = human.CaptureTransformation;
+                if (captureTransformation != null)
+                {
+                    captureTransformation.MaterialsRestored += HandleCaptureMaterialsRestored;
+                }
             }
 
             ApplyColor(colorIndex.Value);
@@ -104,6 +111,12 @@ namespace Player
             if (human != null)
             {
                 human.isDead.OnValueChanged -= HandleDeathStateChanged;
+            }
+
+            if (captureTransformation != null)
+            {
+                captureTransformation.MaterialsRestored -= HandleCaptureMaterialsRestored;
+                captureTransformation = null;
             }
 
             if (IsServer)
@@ -142,10 +155,17 @@ namespace Player
             RefreshNameplate();
         }
 
+        private void HandleCaptureMaterialsRestored()
+        {
+            if (!IsSpawned) return;
+            ApplyColor(colorIndex.Value);
+        }
+
         private void ApplyColor(byte slot)
         {
             PlayerColorOption option = GetColorOption(slot);
-            if (option.suitMaterial != null && suitRenderers != null)
+            bool canApplySuitMaterials = captureTransformation == null || !captureTransformation.IsReplacingMaterials;
+            if (canApplySuitMaterials && option.suitMaterial != null && suitRenderers != null)
             {
                 for (int i = 0; i < suitRenderers.Length; i++)
                 {

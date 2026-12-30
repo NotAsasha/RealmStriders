@@ -13,6 +13,7 @@ namespace Player
         [SerializeField, Min(0.1f)] private float captureSequenceDuration = 0.85f;
         [SerializeField, Min(0f)] private float captureLift = 1.1f;
         [SerializeField] private CaptureTransformationController captureTransformation;
+        public CaptureTransformationController CaptureTransformation => captureTransformation;
         [SerializeField, Min(0f)] private float captureDecayGracePeriod = 1f;
         [SerializeField, Range(0f, 1f)] private float captureDecayPerSecond = 0.2f;
         [SerializeField, Range(0f, 0.5f)] private float assistSurgeAmount = 0.18f;

@@ -1,5 +1,7 @@
+using Base.Billiard;
 using Player.Movement;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine;
 
 namespace Player.Equipment.BilliardCue
@@ -56,6 +58,7 @@ namespace Player.Equipment.BilliardCue
         private bool  isCharging;
         private float chargeStartTime;
         private float nextFireTime;
+        private float nextServerFireTime;
 
         private float arrowCurrentAngle;
         private float arrowTargetAngle;
@@ -66,7 +69,8 @@ namespace Player.Equipment.BilliardCue
         /// <summary>
         /// Перевіряє, чи цей кий зараз у руках локального гравця (враховує архітектуру Inventory.IsOwner).
         /// </summary>
-        private bool IsHeldByLocalPlayer => TryGetHolderInventory(out var inv) && inv.IsOwner;
+        private bool IsHeldByLocalPlayer =>
+            TryGetHolderInventory(out var inv) && inv.IsOwner && inv.IsActiveItem(this);
 
         private bool UseButtonHeld =>
             IsHeldByLocalPlayer &&
@@ -86,6 +90,14 @@ namespace Player.Equipment.BilliardCue
                 initialArrowRotY  = rot.y;
                 initialArrowRotZ  = rot.z;
             }
+        }
+
+        public override void OnNetworkSpawn()
+        {
+            base.OnNetworkSpawn();
+            isCharging = false;
+            nextFireTime = 0f;
+            nextServerFireTime = 0f;
         }
 
         protected override void ExecuteItemAction(GameObject player)
@@ -111,7 +123,12 @@ namespace Player.Equipment.BilliardCue
         {
             UpdateArrow();
 
-            if (!IsHeldByLocalPlayer || !isCharging) return;
+            if (!IsHeldByLocalPlayer)
+            {
+                isCharging = false;
+                return;
+            }
+            if (!isCharging) return;
             if (UseButtonHeld) return;
 
             FireShot();
@@ -180,22 +197,32 @@ namespace Player.Equipment.BilliardCue
             RpcParams rpcParams = default)
         {
             ulong senderId = rpcParams.Receive.SenderClientId;
-            if (!ValidateSenderHoldsCue(senderId)) return;
-            if (!targetRef.TryGet(out NetworkObject targetNetObj)) return;
+            if (!TryGetUsableHolderServer(senderId, out var holderInventory)) return;
+            if (Time.time < nextServerFireTime) return;
+            if (!IsFiniteVector(rawViewDirection) || !IsFiniteVector(hitPoint) || !IsFiniteVector(hitNormal) ||
+                !float.IsFinite(launchSpeed) || rawViewDirection.sqrMagnitude < 0.0001f)
+            {
+                return;
+            }
+            if (!targetRef.TryGet(out NetworkObject targetNetObj) || !targetNetObj.IsSpawned) return;
+            if (targetNetObj == NetworkObject || targetNetObj == holderInventory.NetworkObject) return;
+
+            Item targetItem = targetNetObj.GetComponent<Item>();
+            if (targetItem == null) targetItem = targetNetObj.GetComponentInParent<Item>();
+            if (targetItem != null && targetItem.isCurrentlyHeld) return;
 
             Rigidbody rb = targetNetObj.GetComponent<Rigidbody>();
             if (rb == null) rb = targetNetObj.GetComponentInChildren<Rigidbody>();
-            if (rb == null) return;
+            if (rb == null || rb.isKinematic) return;
 
-            if (NetworkManager.Singleton.ConnectedClients.TryGetValue(senderId, out var client) &&
-                client.PlayerObject != null)
-            {
-                float distSqr    = (rb.position - client.PlayerObject.transform.position).sqrMagnitude;
-                float maxReachSq = (maxReach * 2.5f) * (maxReach * 2.5f);
-                if (distSqr > maxReachSq) return;
-            }
+            float distSqr    = (rb.transform.position - holderInventory.transform.position).sqrMagnitude;
+            float maxReachSq = (maxReach * 2.5f) * (maxReach * 2.5f);
+            if (distSqr > maxReachSq) return;
 
-            ApplyStrikePhysics(rb, rawViewDirection, launchSpeed, hitPoint);
+            nextServerFireTime = Time.time + cooldown * 0.5f;
+            float clampedSpeed = Mathf.Clamp(launchSpeed, minLaunchSpeed, maxLaunchSpeed);
+
+            ApplyStrikePhysics(rb, rawViewDirection, clampedSpeed, hitPoint);
             BroadcastHitFxRpc(senderId, hitPoint, hitNormal);
         }
 
@@ -205,7 +232,7 @@ namespace Player.Equipment.BilliardCue
             float launchSpeed,
             Vector3 hitPoint)
         {
-            if (rb.isKinematic) rb.isKinematic = false;
+            if (rb == null || rb.isKinematic) return;
 
             // 1. Визначаємо нормаль площини столу під кулею
             Vector3 tableNormal = GetSurfaceNormalUnderBall(rb);
@@ -247,18 +274,10 @@ namespace Player.Equipment.BilliardCue
             rb.AddTorque(rollAngularVel + spinAngularVel, ForceMode.VelocityChange);
         }
 
-        private bool ValidateSenderHoldsCue(ulong senderClientId)
-        {
-            if (IsHeldByClient(senderClientId) || OwnerClientId == senderClientId) return true;
-
-            Inventory parentInv = GetComponentInParent<Inventory>();
-            return parentInv != null && parentInv.OwnerClientId == senderClientId;
-        }
-
-        [Rpc(SendTo.ClientsAndHost)]
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
         private void BroadcastHitFxRpc(ulong senderClientId, Vector3 hitPoint, Vector3 hitNormal)
         {
-            if (NetworkManager.Singleton.LocalClientId == senderClientId) return;
+            if (NetworkManager != null && NetworkManager.LocalClientId == senderClientId) return;
 
             PlayOneShot(hitClip);
             SpawnHitParticle(hitPoint, hitNormal);
@@ -328,9 +347,8 @@ namespace Player.Equipment.BilliardCue
                 Rigidbody rb = candidate.rigidbody;
                 if (rb == null) rb = candidate.collider.GetComponentInParent<Rigidbody>();
 
-                // Ігноруємо об'єкти без Rigidbody та предмети в руках (isKinematic)
-                if (rb == null || rb.isKinematic) continue;
-                if (rb.TryGetComponent<Item>(out var item) && item.isCurrentlyHeld) continue;
+                // На клієнті серверно-авторитетні предмети/кулі є isKinematic через NetworkRigidbody та Item.SetPhysicsState
+                if (!IsStrikeableCandidate(rb)) continue;
 
                 if (candidate.distance < closestDist)
                 {
@@ -342,6 +360,42 @@ namespace Player.Equipment.BilliardCue
 
             return bestRb != null;
         }
+
+        private bool IsStrikeableCandidate(Rigidbody rb)
+        {
+            if (rb == null) return false;
+
+            Item targetItem = rb.GetComponent<Item>();
+            if (targetItem == null) targetItem = rb.GetComponentInParent<Item>();
+            if (targetItem != null)
+            {
+                if (targetItem.isCurrentlyHeld) return false;
+                if (!rb.isKinematic) return true;
+                return targetItem.IsSpawned && !IsServer;
+            }
+
+            if (!rb.isKinematic) return true;
+
+            if (IsSpawned && !IsServer)
+            {
+                if (rb.TryGetComponent<BilliardBall>(out var ball) && ball.IsSpawned)
+                    return true;
+
+                // Non-entity server-authoritative NetworkRigidbody objects are kinematic on clients by design.
+                if (rb.GetComponentInParent<Entity>() == null &&
+                    rb.TryGetComponent<NetworkRigidbody>(out var netRb) &&
+                    netRb.IsSpawned &&
+                    netRb.AutoUpdateKinematicState)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsFiniteVector(Vector3 value) =>
+            float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
 
         private Vector3 GetSurfaceNormalUnderBall(Rigidbody rb)
         {

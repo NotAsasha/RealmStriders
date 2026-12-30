@@ -8,11 +8,15 @@ Settings → Audio має бути збережено **Spatializer Plugin = Ste
 Pathing додає напрямок доступного проходу. Reflections, Steam Audio reverb та
 Air Absorption у поточній інтеграції вимкнені.
 
-Casino, Lobby, Library і Field уже мають `SceneAcoustics` із призначеним Probe
-Batch. Налаштовуй кожне нове джерело окремо.
+Casino, Lobby, Library, Field, Christmas і Studio мають `SceneAcoustics` із
+призначеним Probe Batch. Налаштовуй кожне нове джерело окремо.
 
 `SceneAcoustics` реєструє призначений в Inspector batch за scene handle. Для постійних
-гравців об’єм визначається за позицією.
+гравців об’єм визначається за позицією. Опційно `SceneAcoustics` може задавати
+per-scene профіль джерел (`overrideSourceProfile`: Volumetric occlusion, `directMixLevel`,
+`pathingMixLevel`, `normalizePathingEQ`), який `PlayerAudio`, `EnemyAcoustics` та
+`ItemAcoustics` застосовують у межах цієї сцени (увімкнено у Studio та Casino) і повертають
+до базових значень prefab після виходу.
 
 Pathing потребує покриття джерела й слухача та достатньої дальності. Поза
 зареєстрованим об'ємом залишається прямий просторовий звук. Серверні правила

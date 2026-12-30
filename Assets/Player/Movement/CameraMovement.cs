@@ -1,3 +1,4 @@
+using Base.Bestiary;
 using FileSystem.Scripts;
 using Player.Equipment;
 using Unity.Netcode;
@@ -476,6 +477,7 @@ namespace Player.Movement
             }
 
             ItemOutlineRegistry.UpdateProximity(transform.position);
+            BestiaryEncounterDetector.TickLocalCamera(cachedCamera, playerBody != null ? playerBody : transform.root);
         }
 
         /// <summary>

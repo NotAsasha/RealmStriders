@@ -16,6 +16,8 @@ namespace Game.Audio
         private float nextRefresh;
         private Coroutine returnRoutine;
         private bool isInPool;
+        private SceneAcoustics.SourceProfile sourceBaseline;
+        private bool hasSourceBaseline;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetOneShotPool() => oneShotPool.Clear();
@@ -37,6 +39,7 @@ namespace Game.Audio
             if (acousticSource == null) return;
             acousticSource.pathing = false;
             acousticSource.pathingProbeBatch = null;
+            SceneAcoustics.RestoreSourceProfile(acousticSource, ref sourceBaseline, ref hasSourceBaseline);
         }
 
         private void Update()
@@ -63,9 +66,10 @@ namespace Game.Audio
                 return;
             }
 
+            SceneAcoustics.TryGetAtPosition(gameObject.scene, transform.position, out SceneAcoustics environment);
+            SceneAcoustics.ApplySourceProfile(acousticSource, environment, ref sourceBaseline, ref hasSourceBaseline);
             acousticSource.occlusion = true;
             acousticSource.transmission = true;
-            SceneAcoustics.TryGetAtPosition(gameObject.scene, transform.position, out SceneAcoustics environment);
             acousticSource.pathingProbeBatch = environment != null ? environment.ProbeBatch : null;
             // Inventory owns mute/playback; acoustic binding must never unmute a stored item.
             acousticSource.pathing = environment != null && environment.Contains(listener.position) &&

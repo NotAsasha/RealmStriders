@@ -1,3 +1,4 @@
+using System;
 using Enemy;
 using Unity.Netcode;
 using UnityEngine;
@@ -53,7 +54,11 @@ namespace Player
         private float computedVisualRadius;
         private Vector3 collapseCenter;
         private bool isPlaying;
+        private bool animatorsFrozen;
         private bool materialsReplaced;
+
+        public bool IsReplacingMaterials => materialsReplaced;
+        public event Action MaterialsRestored;
 
         private sealed class RendererBinding
         {
@@ -147,8 +152,7 @@ namespace Player
 
                 rendererBindings[bindingIndex++] = new RendererBinding
                 {
-                    Renderer = renderer,
-                    OriginalMaterials = renderer.sharedMaterials
+                    Renderer = renderer
                 };
             }
         }
@@ -199,6 +203,8 @@ namespace Player
 
         private void FreezeAnimators()
         {
+            if (animatorsFrozen || animators == null) return;
+
             for (int i = 0; i < animators.Length; i++)
             {
                 Animator animator = animators[i];
@@ -207,10 +213,14 @@ namespace Player
                 animatorSpeeds[i] = animator.speed;
                 animator.speed = 0f;
             }
+
+            animatorsFrozen = true;
         }
 
         private void ReplaceMaterials()
         {
+            if (materialsReplaced || rendererBindings == null) return;
+
             bool useTemplate = implosionMaterialTemplate != null && implosionMaterialTemplate.HasProperty(CaptureProgressId);
             if (!useTemplate && implosionShader == null)
             {
@@ -223,16 +233,23 @@ namespace Player
                 return;
             }
 
+            bool replacedAny = false;
             for (int i = 0; i < rendererBindings.Length; i++)
             {
                 RendererBinding binding = rendererBindings[i];
-                if (binding.Renderer == null || binding.OriginalMaterials == null || !binding.Renderer.transform.IsChildOf(transform)) continue;
+                if (binding.Renderer == null || !binding.Renderer.transform.IsChildOf(transform)) continue;
 
-                int materialCount = binding.OriginalMaterials.Length;
+                // Snapshot current sharedMaterials at capture time so runtime swaps
+                // (such as server-assigned PlayerAppearance suit variants) are restored intact.
+                Material[] currentMaterials = binding.Renderer.sharedMaterials;
+                if (currentMaterials == null || currentMaterials.Length == 0) continue;
+
+                binding.OriginalMaterials = currentMaterials;
+                int materialCount = currentMaterials.Length;
                 binding.ImplosionMaterials = new Material[materialCount];
                 for (int materialIndex = 0; materialIndex < materialCount; materialIndex++)
                 {
-                    Material source = binding.OriginalMaterials[materialIndex];
+                    Material source = currentMaterials[materialIndex];
                     Material implosionMaterial = useTemplate
                         ? new Material(implosionMaterialTemplate)
                         : new Material(implosionShader);
@@ -243,9 +260,10 @@ namespace Player
                 }
 
                 binding.Renderer.sharedMaterials = binding.ImplosionMaterials;
+                replacedAny = true;
             }
 
-            materialsReplaced = true;
+            materialsReplaced = replacedAny;
         }
 
         private static void CopySurfaceProperties(Material source, Material destination)
@@ -291,63 +309,86 @@ namespace Player
 
         private void OnDisable()
         {
-            RestoreCaptureVisuals();
+            isPlaying = false;
+            RestoreCaptureVisuals(notifyListeners: true);
         }
 
         private void OnDestroy()
         {
-            RestoreCaptureVisuals();
+            isPlaying = false;
+            RestoreCaptureVisuals(notifyListeners: false);
         }
 
-        private void RestoreCaptureVisuals()
+        private void RestoreCaptureVisuals(bool notifyListeners = true)
         {
             RestoreAnimators();
-            RestoreMaterials();
+            bool restoredMaterials = RestoreMaterials();
 
-            if (rendererBindings == null || propertyBlock == null) return;
+            if (!restoredMaterials) return;
 
-            for (int i = 0; i < rendererBindings.Length; i++)
+            if (rendererBindings != null)
             {
-                Renderer renderer = rendererBindings[i].Renderer;
-                if (renderer == null) continue;
+                for (int i = 0; i < rendererBindings.Length; i++)
+                {
+                    Renderer renderer = rendererBindings[i].Renderer;
+                    if (renderer == null) continue;
 
-                propertyBlock.Clear();
-                renderer.SetPropertyBlock(propertyBlock);
+                    renderer.SetPropertyBlock(null);
+                }
+            }
+
+            if (notifyListeners)
+            {
+                MaterialsRestored?.Invoke();
             }
         }
 
         private void RestoreAnimators()
         {
-            if (animators == null) return;
+            if (!animatorsFrozen || animators == null) return;
             for (int i = 0; i < animators.Length; i++)
             {
                 if (animators[i] != null) animators[i].speed = animatorSpeeds[i];
             }
+
+            animatorsFrozen = false;
         }
 
-        private void RestoreMaterials()
+        private bool RestoreMaterials()
         {
-            if (!materialsReplaced || rendererBindings == null) return;
+            if (!materialsReplaced || rendererBindings == null) return false;
 
             for (int i = 0; i < rendererBindings.Length; i++)
             {
                 RendererBinding binding = rendererBindings[i];
-                if (binding.Renderer != null)
+                if (binding.Renderer != null && binding.OriginalMaterials != null)
                 {
                     binding.Renderer.sharedMaterials = binding.OriginalMaterials;
                 }
 
-                if (binding.ImplosionMaterials == null) continue;
-                for (int materialIndex = 0; materialIndex < binding.ImplosionMaterials.Length; materialIndex++)
+                if (binding.ImplosionMaterials != null)
                 {
-                    if (binding.ImplosionMaterials[materialIndex] != null)
-                        Destroy(binding.ImplosionMaterials[materialIndex]);
+                    for (int materialIndex = 0; materialIndex < binding.ImplosionMaterials.Length; materialIndex++)
+                    {
+                        if (binding.Renderer != null)
+                        {
+                            binding.Renderer.SetPropertyBlock(null, materialIndex);
+                        }
+
+                        if (binding.ImplosionMaterials[materialIndex] != null)
+                        {
+                            Destroy(binding.ImplosionMaterials[materialIndex]);
+                        }
+                    }
+
+                    binding.ImplosionMaterials = null;
                 }
 
-                binding.ImplosionMaterials = null;
+                binding.OriginalMaterials = null;
             }
 
             materialsReplaced = false;
+            return true;
         }
     }
 }

@@ -70,6 +70,13 @@ time, survives immediate revival and clears on despawn.
   a separate outlet. Both use `ItemDeliveryTube.DispenseServer` for spawning
   and client sound and particles. See [shop previews](CONTENT_PIPELINE.md#shop-previews)
   and [crafting recipes](CONTENT_PIPELINE.md#crafting-recipes) for authoring.
+- `BestiaryTerminal` (`Assets/Base/Bestiary/`, `PrefabId = 41`) displays the
+  team's discovered enemy dossiers in the same Windows 95 style as `Shop`,
+  backed by `BestiaryCatalog` and `BestiaryModelPreview` (mesh-only specimen
+  prefabs in an isolated preview scene). `GameManager.discoveredEnemiesMask`
+  replicates team discoveries (`BestiaryProgression`) and accepts validated
+  sight encounters from `BestiaryEncounterDetector`, server-side `Scanner`
+  locks, captures and attacks.
 - `BaseManager` owns shared upgrades. `BaseUpgrader` presents their live state
   and affordability. `PowerGrid` owns base charge. `Charger` checks layer,
   range and occlusion for dropped items and the active equipped item on the
@@ -86,7 +93,9 @@ time, survives immediate revival and clears on despawn.
 ## Persistence and settings
 
 The active host slot snapshots live state. `SaveFile` stores campaign completion,
-ratings, money, base upgrades, charge and registered saveable objects.
+ratings, money, discovered bestiary enemies (`discoveredEnemies`), base upgrades,
+charge and registered saveable objects. Older saves without `discoveredEnemies`
+default to an empty bestiary.
 `NetworkItemsHandler` restores objects through stable `NetworkSaveables`
 prefab IDs. Preserve those IDs when updating content. Format 2 tracks scene
 object identity and removed base furniture so unpacking persists a single

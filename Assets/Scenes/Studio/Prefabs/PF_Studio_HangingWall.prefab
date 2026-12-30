@@ -212,6 +212,7 @@ Transform:
   m_Children:
   - {fileID: 7879158193088198323}
   - {fileID: 3843013252404998614}
+  - {fileID: 7130860784357350065}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &2471301912346064702
@@ -266,11 +267,11 @@ Transform:
   m_GameObject: {fileID: 2593626692639335263}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 4.5, z: 0}
+  m_LocalPosition: {x: 0, y: 4.2, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 7879158193088198323}
+  m_Father: {fileID: 3865248265855176907}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!82 &7674458983149688348
 AudioSource:
@@ -382,9 +383,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: SteamAudioUnity::SteamAudio.SteamAudioSource
   directBinaural: 1
-  interpolation: 0
+  interpolation: 1
   perspectiveCorrection: 0
-  distanceAttenuation: 0
+  distanceAttenuation: 1
   distanceAttenuationInput: 0
   distanceAttenuationValue: 1
   airAbsorption: 0
@@ -399,18 +400,18 @@ MonoBehaviour:
   directivityValue: 1
   occlusion: 1
   occlusionInput: 0
-  occlusionType: 0
-  occlusionRadius: 1
+  occlusionType: 1
+  occlusionRadius: 0.45
   occlusionSamples: 16
   occlusionValue: 1
   transmission: 1
-  transmissionType: 0
+  transmissionType: 1
   transmissionInput: 0
   transmissionLow: 1
   transmissionMid: 1
   transmissionHigh: 1
-  maxTransmissionSurfaces: 1
-  directMixLevel: 1
+  maxTransmissionSurfaces: 2
+  directMixLevel: 0.75
   reflections: 0
   reflectionsType: 0
   useDistanceCurveForReflections: 0
@@ -449,9 +450,9 @@ MonoBehaviour:
   - 0
   - 0
   - 0
-  applyHRTFToPathing: 0
-  pathingMixLevel: 1
-  normalizePathingEQ: 0
+  applyHRTFToPathing: 1
+  pathingMixLevel: 1.65
+  normalizePathingEQ: 1
 --- !u!114 &4127606643498079452
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -793,7 +794,6 @@ Transform:
   - {fileID: 9073918089895425275}
   - {fileID: 570468471454403345}
   - {fileID: 140873029716693807}
-  - {fileID: 7130860784357350065}
   m_Father: {fileID: 3865248265855176907}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!65 &5115022978233619920

@@ -13,6 +13,13 @@ namespace Enemy
     [RequireComponent(typeof(NavMeshAgent))]
     public class Enemy : Entity, ICollidable
     {
+        [Header("Bestiary")]
+        [SerializeField] private BestiaryEnemyId bestiaryId = BestiaryEnemyId.None;
+        public BestiaryEnemyId BestiaryId => bestiaryId != BestiaryEnemyId.None
+            ? bestiaryId
+            : BestiaryProgression.ResolveFallbackId(this);
+        public virtual bool CanBeDiscoveredBySight => !isDead.Value && !IsBeingCaptured;
+
         [Header("Movement")]
         public float damage = 1f;
         public bool overAggresive = false;
@@ -201,6 +208,7 @@ namespace Enemy
         {
             if (GameManager.Instance != null)
             {
+                GameManager.Instance.DiscoverEnemyServer(BestiaryId);
                 GameManager.Instance.activeEnemies.Remove(this);
             }
         }
@@ -226,15 +234,23 @@ namespace Enemy
             if (player == null || player.isDead.Value) return;
             if (!overAggresive && collider.GetComponentInParent<Enemy>() != null) return;
 
-            BiteClientRpc(collider);
+            if (player.NetworkObject != null) BiteClientRpc(player.NetworkObject);
+            if (player is Human) GameManager.Instance?.DiscoverEnemyServer(BestiaryId);
             player.AddHealth(-damage);
         }
 
+        // NGO weaves send/receive stubs into every [ClientRpc] method, so subclasses must
+        // override OnBiteClient rather than making the RPC itself virtual.
         [ClientRpc]
-        protected virtual void BiteClientRpc(NetworkObjectReference obj)
+        protected void BiteClientRpc(NetworkObjectReference obj)
         {
-            obj.TryGet(out NetworkObject player);
-            Debug.Log($"---Enemy: Eaten {player.name}");
+            OnBiteClient(obj);
+        }
+
+        protected virtual void OnBiteClient(NetworkObjectReference obj)
+        {
+            string targetName = obj.TryGet(out NetworkObject player) && player != null ? player.name : "Unknown";
+            Debug.Log($"---Enemy: Eaten {targetName}");
             onBite?.Invoke();
         }
 

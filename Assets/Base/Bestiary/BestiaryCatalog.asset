@@ -1,0 +1,135 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 760c3dc53478ad84482a2d692aceb8d6, type: 3}
+  m_Name: BestiaryCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::Base.Bestiary.BestiaryCatalog
+  entries:
+  - enemyId: 1
+    displayName: Grabar
+    roleTag: SIGHT STALKER
+    classification: TIER 1  |  SIGHT-TRACKING PREDATOR
+    dangerStars: 2
+    behavior: Scans corridors with a swiveling eye and sprints straight at spotted prey.
+    struggle: Locks onto the capturer and lunges forward while alerting nearby entities.
+    counterplay: Break line of sight, stun with Taser, or scare off with Flashbang. Water + Taser cuts capture time.
+    cageTrait: Standard saleable specimen cage. Deliver to the Base Sell Point for credits.
+    habitat: All Realms (Field, Library, Casino, Studio, End)
+    previewPrefab: {fileID: 8267479731579044645, guid: 1397dae2c7af6b2488dfee48175b0e4b, type: 3}
+    previewScale: 0.94
+    previewOffset: {x: 0, y: -0.05, z: 0}
+    previewOrthoSize: 1.48
+    previewInitialYaw: 152
+  - enemyId: 2
+    displayName: Runner
+    roleTag: EVASIVE SPRINTER
+    classification: TIER 1  |  SKITTISH FLEEING TARGET
+    dangerStars: 2
+    behavior: High-speed creature that treats sound lures and damage as threats, bolting away on contact.
+    struggle: Executes sharp lateral zig-zag jukes to slip out of LeafBlower tethers.
+    counterplay: Corner it quietly, freeze with Taser before tethering, or herd it with sound lures toward teammates.
+    cageTrait: Standard saleable specimen cage. Deliver to the Base Sell Point for credits.
+    habitat: All Realms (Field, Library, Casino, Studio, End)
+    previewPrefab: {fileID: 4191336685397346243, guid: 55f7e48678bef7847a9a6896c478154c, type: 3}
+    previewScale: 0.92
+    previewOffset: {x: 0, y: -0.05, z: 0}
+    previewOrthoSize: 1.48
+    previewInitialYaw: 150
+  - enemyId: 3
+    displayName: Grinder
+    roleTag: AMBUSH HYPNOTIST
+    classification: TIER 2  |  ROOTED GAZE TRAP
+    dangerStars: 2
+    behavior: Relocates when alone, roots in place near players, and kills on touch. Staring into its front Eye pulls you in.
+    struggle: Triggers a 2.2s Hypnosis Surge with a wider gaze cone and stronger pull.
+    counterplay: Flank outside its front arc, break sightlines, or disable the Eye with WaterGun, Taser, or Flashbang.
+    cageTrait: Living monster compass - its miniature Eye locks onto the nearest threat (45 m) and cranks faster as danger nears.
+    habitat: All Realms (Field, Library, Casino, Studio)
+    previewPrefab: {fileID: 6327215120109171016, guid: a487212d07cbc3a46a0769dae8b23ca7, type: 3}
+    previewScale: 1
+    previewOffset: {x: 0, y: -0.04, z: 0}
+    previewOrthoSize: 1.45
+    previewInitialYaw: 154
+  - enemyId: 4
+    displayName: Walker (Hush)
+    roleTag: BLIND SOUND HUNTER
+    classification: TIER 2  |  ACOUSTIC PURSUER
+    dangerStars: 2
+    behavior: Towering blind stalker with 1.8x hearing range. Tracks footsteps, voice chat, and loud gear with its head.
+    struggle: Emits an 18 m Hush Pulse that jams nearby voice chat and Walkie-Talkies while lunging.
+    counterplay: Quiet crouch-walking goes unheard (do not crouch-run). Divert it with Subwoofer or LureCage.
+    cageTrait: Cage of Silence - passively cuts the holder's footstep noise radius by 50% while equipped in hand.
+    habitat: Field, Library, Studio, End (excluded from low-ceiling Casino)
+    previewPrefab: {fileID: 2302079892082091822, guid: 4c094249ada66d54eb03d781150205f9, type: 3}
+    previewScale: 1.02
+    previewOffset: {x: 0, y: -0.05, z: 0}
+    previewOrthoSize: 1.45
+    previewInitialYaw: 150
+  - enemyId: 5
+    displayName: LureMan
+    roleTag: DORMANT AMBUSH
+    classification: TIER 3  |  ACOUSTIC TRIGGER MIMIC
+    dangerStars: 3
+    behavior: Starts dormant and invincible as a spinning music box. Nearby noise or lures wake it into an extreme-speed chase.
+    struggle: Broadcasts a 38 m distress signal that draws distant monsters to your position.
+    counterplay: Cannot be captured while dormant. Clear nearby threats first, then weaken with Water + Taser or Subwoofer.
+    cageTrait: Wind-up music box - toggle to play its melody and lure nearby monsters when placed on the ground.
+    habitat: All Realms (Rating 4+)
+    previewPrefab: {fileID: 3334574708235531939, guid: 5b74fab416fb16f43b08184cbab7f3a3, type: 3}
+    previewScale: 1.02
+    previewOffset: {x: 0, y: -0.04, z: 0}
+    previewOrthoSize: 1.45
+    previewInitialYaw: 152
+  - enemyId: 6
+    displayName: Shocker
+    roleTag: AOE ELECTRO-STUNNER
+    classification: TIER 3  |  VOLTAIC DISCHARGE ENTITY
+    dangerStars: 3
+    behavior: Slow pursuer that stops within 6 m to charge an electric blast that damages and freezes everyone nearby.
+    struggle: Charges a defensive AoE shock mid-capture unless already soaked with water.
+    counterplay: Back away when it glows. Soak with WaterGun or Sprinkler to suppress defensive blasts and stack weakness.
+    cageTrait: Live capacitor - randomly freezes any entity within 6 m every 4-9 s (and weakens wet targets), even while stored.
+    habitat: All Realms (Rating 4+)
+    previewPrefab: {fileID: 6320850357436113423, guid: d3a31da1578b63246b993ed8bf2978ef, type: 3}
+    previewScale: 0.86
+    previewOffset: {x: 0, y: -0.04, z: 0}
+    previewOrthoSize: 1.52
+    previewInitialYaw: 148
+  - enemyId: 7
+    displayName: Casino Monster
+    roleTag: HEAVY MIMIC
+    classification: TIER 4  |  QUADRUPED SLOT MIMIC
+    dangerStars: 4
+    behavior: Armored slot machine mimic with articulated spider legs. Dormant base units stay invincible until awakened.
+    struggle: Aggressive scramble emits a 26 m alert pulling nearby monsters into the fight.
+    counterplay: Stack multiple weaknesses (Water + Taser + Subwoofer) and use multi-beam LeafBlower synergy.
+    cageTrait: Installs permanently into the Casino pedestal to open the gate, or sells at base for a high reward.
+    habitat: All Realms (Rating 7+) & Base Upgrade Bay
+    previewPrefab: {fileID: 4971803323177204054, guid: 44c4c8aa3898bf340873e22042e65227, type: 3}
+    previewScale: 0.82
+    previewOffset: {x: 0, y: -0.04, z: 0}
+    previewOrthoSize: 1.56
+    previewInitialYaw: 145
+  - enemyId: 8
+    displayName: InvisiMan
+    roleTag: CLOAKED APEX
+    classification: TIER 5  |  INVISIBLE ANOMALY (5 HP)
+    dangerStars: 5
+    behavior: Nearly invisible 5-star apex entity detected mainly by faint distortion, footsteps, dread, and Scanner lock.
+    struggle: Extreme base capture time and lethal pursuit speed once alerted to prey.
+    counterplay: Track with Scanner, stack Water + Taser + Subwoofer weaknesses, and combine multiple LeafBlower beams.
+    cageTrait: Top-tier apex specimen cage. Deliver to the Base Sell Point for maximum credits.
+    habitat: All Realms (Rating 10+) & End
+    previewPrefab: {fileID: 8450849648192168753, guid: 6b8c8ea922131ad4b9d14625a26ccd04, type: 3}
+    previewScale: 0.96
+    previewOffset: {x: 0, y: 0, z: 0}
+    previewOrthoSize: 1.45
+    previewInitialYaw: -24

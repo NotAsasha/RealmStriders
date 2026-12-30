@@ -20,6 +20,17 @@ namespace Enemy
         [SerializeField] private Emitter[] emitters = Array.Empty<Emitter>();
         [SerializeField, Min(0.05f)] private float refreshInterval = 0.1f;
         private float nextRefresh;
+        private SceneAcoustics.SourceProfile[] emitterBaselines;
+        private bool[] hasEmitterBaseline;
+
+        private void EnsureBaselineBuffers()
+        {
+            if (emitterBaselines == null || emitterBaselines.Length != emitters.Length)
+            {
+                emitterBaselines = new SceneAcoustics.SourceProfile[emitters.Length];
+                hasEmitterBaseline = new bool[emitters.Length];
+            }
+        }
 
         public override void OnNetworkSpawn()
         {
@@ -47,6 +58,7 @@ namespace Enemy
 
         private void Refresh()
         {
+            EnsureBaselineBuffers();
             SceneAcoustics.TryGet(gameObject.scene, out SceneAcoustics environment);
             CameraMovement camera = CameraMovement.Instance;
             Transform listener = camera != null
@@ -74,6 +86,7 @@ namespace Enemy
                     continue;
                 }
 
+                SceneAcoustics.ApplySourceProfile(emitter.acousticSource, environment, ref emitterBaselines[i], ref hasEmitterBaseline[i]);
                 emitter.acousticSource.occlusion = true;
                 emitter.acousticSource.transmission = true;
                 bool covered = listenerCovered && environment.Contains(emitter.audioSource.transform.position);
@@ -87,6 +100,7 @@ namespace Enemy
 
         private void Clear()
         {
+            EnsureBaselineBuffers();
             for (int i = 0; i < emitters.Length; i++)
             {
                 SteamAudioSource source = emitters[i].acousticSource;
@@ -95,6 +109,7 @@ namespace Enemy
                 source.pathingProbeBatch = null;
                 source.occlusion = false;
                 source.transmission = false;
+                SceneAcoustics.RestoreSourceProfile(source, ref emitterBaselines[i], ref hasEmitterBaseline[i]);
             }
         }
     }

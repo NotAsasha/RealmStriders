@@ -56,6 +56,7 @@ namespace Game.Rendering.Editor
                 Add(generated, "Assets/Scenes/Studio/Materials/StudioHazardTape.shader", PassType.Normal);
                 Add(generated, "Assets/Scenes/Studio/Materials/StudioRetroTVScreen.shader", PassType.Normal);
                 Add(generated, "Assets/Scenes/Studio/Materials/StudioTallyHalo.shader", PassType.Normal);
+                Add(generated, "Assets/Scenes/Field/Materials/FieldUfoGroundRing.shader", PassType.Normal);
 
                 AddOrbitalVariants(generated, "Assets/Scenes/Christmas/Shaders/ChristmasIce.shader");
                 Add(generated, "Assets/Scenes/Christmas/Shaders/ChristmasAurora.shader", PassType.Normal);

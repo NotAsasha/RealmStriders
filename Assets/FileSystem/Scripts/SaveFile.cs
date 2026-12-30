@@ -1,4 +1,5 @@
 using Base.BaseUpgrader;
+using Enemy;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,6 +23,14 @@ namespace FileSystem.Scripts
             HasField(json, nameof(SaveData.teamMoney), JTokenType.Integer, true);
             HasField(json, nameof(SaveData.baseUpgrades), JTokenType.Integer, true);
             HasField(json, nameof(SaveData.campaignCompleted), JTokenType.Boolean);
+            if (HasField(json, nameof(SaveData.discoveredEnemies), JTokenType.Array))
+            {
+                foreach (JToken entry in json[nameof(SaveData.discoveredEnemies)])
+                {
+                    if (entry?.Type != JTokenType.String || string.IsNullOrWhiteSpace(entry.Value<string>()))
+                        throw new InvalidDataException("A discovered enemy entry must be a non-empty string.");
+                }
+            }
             bool hasLossRating = HasField(json, nameof(SaveData.lossRating), JTokenType.Integer, version > 0);
             bool hasLegacyLossRating = HasField(json, "looseRating", JTokenType.Integer);
             HasNumber(json, nameof(SaveData.baseChargePercent), version > 0);
@@ -42,6 +51,8 @@ namespace FileSystem.Scripts
             }
 
             SaveData loaded = json.ToObject<SaveData>(SaveSerializer);
+            loaded.discoveredEnemies = BestiaryProgression.SerializeKeys(
+                BestiaryProgression.DeserializeMask(loaded.discoveredEnemies));
             if (!hasLossRating && hasLegacyLossRating)
                 loaded.lossRating = json["looseRating"].Value<int>();
             if (loaded.teamRating < 0 || loaded.teamMoney < 0 || loaded.baseUpgrades < 0 ||
@@ -121,6 +132,7 @@ namespace FileSystem.Scripts
                 formatVersion = CurrentSaveFormatVersion,
                 teamRating = game.teamRating.Value,
                 campaignCompleted = game.campaignCompleted.Value,
+                discoveredEnemies = BestiaryProgression.SerializeKeys(game.discoveredEnemiesMask.Value),
                 lossRating = game.lossRating.Value,
                 teamMoney = game.teamMoney.Value,
                 objects = items.GetSaveablesInfo(),
@@ -153,6 +165,7 @@ namespace FileSystem.Scripts
                 return false;
 
             game.campaignCompleted.Value = save.campaignCompleted;
+            game.discoveredEnemiesMask.Value = BestiaryProgression.DeserializeMask(save.discoveredEnemies);
             game.teamRating.Value = save.teamRating;
             game.lossRating.Value = save.lossRating;
             game.teamMoney.Value = save.teamMoney;
@@ -175,6 +188,7 @@ namespace FileSystem.Scripts
             public int formatVersion;
             public int teamRating = 3;
             public bool campaignCompleted;
+            public List<string> discoveredEnemies = new();
             public int lossRating;
             public int teamMoney = 300;
 

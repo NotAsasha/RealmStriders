@@ -202,6 +202,11 @@ namespace Player.Equipment.Scanner
             GameObject entityObj = detector != null ? detector.EntityInSight(true) : null;
             if (entityObj != null && entityObj.TryGetComponent<Entity>(out var entity))
             {
+                if (IsServer && entity is Enemy.Enemy scannedEnemy && scannedEnemy.CanBeDiscoveredBySight)
+                {
+                    GameManager.Instance?.DiscoverEnemyServer(scannedEnemy.BestiaryId);
+                }
+
                 float activeHealth = entity.GetHealth();
                 SetArrowRotation(activeHealth);
 

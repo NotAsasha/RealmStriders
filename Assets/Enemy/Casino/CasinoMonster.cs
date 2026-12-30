@@ -51,6 +51,7 @@ namespace Enemy.Casino
             }
         }
         public event Action OnSpawn;
+        public override bool CanBeDiscoveredBySight => base.CanBeDiscoveredBySight && !(isStatic && IsEffectActive(EffectType.Asleep));
 
         protected override void Awake()
         {

@@ -15,7 +15,11 @@ Follow the [design](GAME_DESIGN.md) and [development conventions](CONVENTIONS.md
    mission payload capacity. The End preview and spawn both use this list.
 4. Configure explicit EnemyAcoustics emitter pairs as described in
    [Steam Audio](STEAM_AUDIO.md#вороги-та-нові-джерела).
-5. Test host/client spawn, capture, player death and mission-end despawn.
+5. Assign `Enemy.bestiaryId`, add a mesh-only preview prefab under
+   `Assets/Base/Bestiary/Previews/` (excluding `RadarOnly` spheres, particles,
+   colliders, lights and scripts), and register its dossier in
+   `Assets/Base/Bestiary/BestiaryCatalog.asset`.
+6. Test host/client spawn, capture, player death and mission-end despawn.
 
 ## Equipment
 

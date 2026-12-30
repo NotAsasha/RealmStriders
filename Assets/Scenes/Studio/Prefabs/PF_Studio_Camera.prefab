@@ -144,9 +144,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: SteamAudioUnity::SteamAudio.SteamAudioSource
   directBinaural: 1
-  interpolation: 0
+  interpolation: 1
   perspectiveCorrection: 0
-  distanceAttenuation: 0
+  distanceAttenuation: 1
   distanceAttenuationInput: 0
   distanceAttenuationValue: 1
   airAbsorption: 0
@@ -161,18 +161,18 @@ MonoBehaviour:
   directivityValue: 1
   occlusion: 1
   occlusionInput: 0
-  occlusionType: 0
-  occlusionRadius: 1
+  occlusionType: 1
+  occlusionRadius: 0.45
   occlusionSamples: 16
   occlusionValue: 1
   transmission: 1
-  transmissionType: 0
+  transmissionType: 1
   transmissionInput: 0
   transmissionLow: 1
   transmissionMid: 1
   transmissionHigh: 1
-  maxTransmissionSurfaces: 1
-  directMixLevel: 1
+  maxTransmissionSurfaces: 2
+  directMixLevel: 0.75
   reflections: 0
   reflectionsType: 0
   useDistanceCurveForReflections: 0
@@ -211,9 +211,9 @@ MonoBehaviour:
   - 0
   - 0
   - 0
-  applyHRTFToPathing: 0
-  pathingMixLevel: 1
-  normalizePathingEQ: 0
+  applyHRTFToPathing: 1
+  pathingMixLevel: 1.65
+  normalizePathingEQ: 1
 --- !u!114 &7052902760704349969
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -674,6 +674,7 @@ GameObject:
   - component: {fileID: 752708348209289518}
   - component: {fileID: 7307688778337200156}
   - component: {fileID: 8849190917625292575}
+  - component: {fileID: 3622525939101730292}
   m_Layer: 0
   m_Name: MotorAudio
   m_TagString: Untagged
@@ -806,9 +807,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: SteamAudioUnity::SteamAudio.SteamAudioSource
   directBinaural: 1
-  interpolation: 0
+  interpolation: 1
   perspectiveCorrection: 0
-  distanceAttenuation: 0
+  distanceAttenuation: 1
   distanceAttenuationInput: 0
   distanceAttenuationValue: 1
   airAbsorption: 0
@@ -823,18 +824,18 @@ MonoBehaviour:
   directivityValue: 1
   occlusion: 1
   occlusionInput: 0
-  occlusionType: 0
-  occlusionRadius: 1
+  occlusionType: 1
+  occlusionRadius: 0.45
   occlusionSamples: 16
   occlusionValue: 1
   transmission: 1
-  transmissionType: 0
+  transmissionType: 1
   transmissionInput: 0
   transmissionLow: 1
   transmissionMid: 1
   transmissionHigh: 1
-  maxTransmissionSurfaces: 1
-  directMixLevel: 1
+  maxTransmissionSurfaces: 2
+  directMixLevel: 0.75
   reflections: 0
   reflectionsType: 0
   useDistanceCurveForReflections: 0
@@ -873,9 +874,23 @@ MonoBehaviour:
   - 0
   - 0
   - 0
-  applyHRTFToPathing: 0
-  pathingMixLevel: 1
-  normalizePathingEQ: 0
+  applyHRTFToPathing: 1
+  pathingMixLevel: 1.65
+  normalizePathingEQ: 1
+--- !u!114 &3622525939101730292
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5130178757209077511}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e71c9cd91e17ddc429e36a68381f8d4e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Audio.ItemAcoustics
+  audioSource: {fileID: 7307688778337200156}
+  acousticSource: {fileID: 8849190917625292575}
 --- !u!1 &5945975224879933736
 GameObject:
   m_ObjectHideFlags: 0

@@ -405,11 +405,10 @@ namespace Enemy.Grinder
             onHypnosisSurge?.Invoke();
         }
 
-        [ClientRpc]
-        protected override void BiteClientRpc(NetworkObjectReference obj)
+        protected override void OnBiteClient(NetworkObjectReference obj)
         {
             killGrindUntilTime = Time.time + 1.6f;
-            base.BiteClientRpc(obj);
+            base.OnBiteClient(obj);
         }
 
         #endregion

@@ -1,3 +1,4 @@
+using Player.Equipment;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -28,6 +29,7 @@ namespace Base.Billiard
         [SerializeField, Min(1f)] private float settleDampingRate = 8f;
 
         private Rigidbody rb;
+        private Item item;
         private Vector3 spawnPosition;
         private Quaternion spawnRotation;
         private bool spawnPointRecorded;
@@ -36,6 +38,7 @@ namespace Base.Billiard
         private void Awake()
         {
             rb = GetComponent<Rigidbody>();
+            item = GetComponent<Item>();
             ConfigureRigidbody();
         }
 
@@ -45,19 +48,27 @@ namespace Base.Billiard
 
             if (IsServer)
             {
-                ActivateServerPhysics();
+                if (item == null || !item.isCurrentlyHeld)
+                {
+                    ActivateServerPhysics();
+                }
                 RecordSpawnPoint();
-                Billiard.Balls.Add(this);
+                if (!Billiard.Balls.Contains(this))
+                {
+                    Billiard.Balls.Add(this);
+                }
             }
         }
+
         public override void OnNetworkDespawn()
         {
             if (IsServer)
             {
                 Billiard.Balls.Remove(this);
-                base.OnNetworkSpawn();
             }
+            base.OnNetworkDespawn();
         }
+
         private void Start()
         {
             // Якщо сцену запущено або стіл створено, гарантуємо фіксацію стартової точки
@@ -66,7 +77,8 @@ namespace Base.Billiard
                 RecordSpawnPoint();
             }
 
-            if (NetworkManager.Singleton == null || NetworkManager.Singleton.IsServer)
+            if ((NetworkManager.Singleton == null || NetworkManager.Singleton.IsServer) &&
+                (item == null || !item.isCurrentlyHeld))
             {
                 ActivateServerPhysics();
             }
@@ -91,6 +103,7 @@ namespace Base.Billiard
 
             rb.isKinematic = false;
             rb.useGravity = true;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.constraints = RigidbodyConstraints.None;
             rb.WakeUp();
         }
@@ -178,7 +191,8 @@ namespace Base.Billiard
 
         public void ResetToSpawnServer()
         {
-            if (rb == null) return;
+            if ((IsSpawned && !IsServer) || rb == null || rb.isKinematic) return;
+            if (item != null && item.isCurrentlyHeld) return;
 
             lowSpeedTimer = 0f;
             rb.linearVelocity = Vector3.zero;

@@ -26,6 +26,8 @@ public class GameManager : NetworkBehaviour
     public NetworkVariable<int> teamMoney = new(300, writePerm: NetworkVariableWritePermission.Server);
     public NetworkVariable<bool> hasStartedMission = new(false, writePerm: NetworkVariableWritePermission.Server);
     public NetworkVariable<bool> campaignCompleted = new(false, writePerm: NetworkVariableWritePermission.Server);
+    public readonly NetworkVariable<uint> discoveredEnemiesMask = new(0u,
+        NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     public readonly NetworkVariable<bool> endReturnLocked = new(false,
         NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     public readonly NetworkVariable<bool> isResolvingMission = new(false,
@@ -155,6 +157,7 @@ public class GameManager : NetworkBehaviour
         teamMoney.OnValueChanged?.Invoke(teamMoney.Value, teamMoney.Value);
         teamRating.OnValueChanged?.Invoke(teamRating.Value, teamRating.Value);
         campaignCompleted.OnValueChanged?.Invoke(campaignCompleted.Value, campaignCompleted.Value);
+        discoveredEnemiesMask.OnValueChanged?.Invoke(discoveredEnemiesMask.Value, discoveredEnemiesMask.Value);
     }
 
     public override void OnNetworkDespawn()
@@ -472,6 +475,11 @@ public class GameManager : NetworkBehaviour
 
     private void OnMissionTargetCaptured(Entity target, NetworkObject cage)
     {
+        if (IsServer && target is Enemy.Enemy capturedEnemy)
+        {
+            DiscoverEnemyServer(capturedEnemy.BestiaryId);
+        }
+
         if (!IsServer || !hasStartedMission.Value || IsResolvingMission) return;
         target.CapturedServer -= OnMissionTargetCaptured;
         capturedTargetCount++;
@@ -479,6 +487,54 @@ public class GameManager : NetworkBehaviour
         if (missionName == CampaignProgression.FinalMissionName && missionEnemiesReady &&
             capturedTargetCount == dangerLevels.Length)
             NotifyFinalCaptureClientRpc();
+    }
+
+    public bool IsEnemyDiscovered(BestiaryEnemyId id) =>
+        BestiaryProgression.IsDiscovered(discoveredEnemiesMask.Value, id);
+
+    public int DiscoveredEnemyCount =>
+        BestiaryProgression.CountDiscovered(discoveredEnemiesMask.Value);
+
+    public void DiscoverEnemyServer(BestiaryEnemyId id)
+    {
+        if (!IsServer || !IsSpawned || id == BestiaryEnemyId.None) return;
+        uint updated = BestiaryProgression.AddDiscovered(discoveredEnemiesMask.Value, id);
+        if (updated != discoveredEnemiesMask.Value)
+        {
+            discoveredEnemiesMask.Value = updated;
+        }
+    }
+
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+    public void ReportEnemyEncounteredServerRpc(NetworkObjectReference enemyRef, RpcParams rpcParams = default)
+    {
+        if (!IsServer || !IsSpawned || NetworkManager == null) return;
+
+        ulong senderId = rpcParams.Receive.SenderClientId;
+        if (!NetworkManager.ConnectedClients.TryGetValue(senderId, out NetworkClient client) ||
+            client.PlayerObject == null ||
+            !client.PlayerObject.TryGetComponent<Human>(out Human human) ||
+            human.isDead.Value)
+        {
+            return;
+        }
+
+        if (!enemyRef.TryGet(out NetworkObject enemyNetObj) || enemyNetObj == null || !enemyNetObj.IsSpawned)
+            return;
+        if (!enemyNetObj.TryGetComponent<Enemy.Enemy>(out Enemy.Enemy enemy) || !enemy.CanBeDiscoveredBySight)
+            return;
+
+        BestiaryEnemyId id = enemy.BestiaryId;
+        if (id == BestiaryEnemyId.None || IsEnemyDiscovered(id)) return;
+
+        const float maxServerVerifyDistance = 28f;
+        if ((enemy.transform.position - human.transform.position).sqrMagnitude >
+            maxServerVerifyDistance * maxServerVerifyDistance)
+        {
+            return;
+        }
+
+        DiscoverEnemyServer(id);
     }
 
     [ClientRpc]

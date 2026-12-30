@@ -15,6 +15,7 @@ namespace Enemy
         private static float lastPulseTime;
 
         public static int ActiveCount => ActiveEnemies.Count;
+        public static IReadOnlyList<Enemy> ActiveEnemiesList => ActiveEnemies;
 
         public static void Register(Enemy enemy)
         {

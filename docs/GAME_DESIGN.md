@@ -69,7 +69,14 @@ available between missions.
 This section includes design rules and current content and control details.
 
 - The base contains shared progression and services such as the shop,
-  upgrades, power, portals, and mission selection.
+  upgrades, bestiary, power, portals, and mission selection.
+- The Bestiary terminal at the base records all eight monster species discovered
+  by the team in the current save slot. An entry unlocks for the whole team as
+  soon as any player visually spots a monster in line of sight, scans it with
+  the Scanner, captures it, or is attacked by it (dormant in-base CasinoMonster
+  instances stay concealed until awakened). Undiscovered entries appear as
+  `???`; discovered dossiers show star danger, behaviour, capture struggles,
+  counterplay, cage traits and an interactive rotating 3D specimen model.
 - Held equipment uses a full-body character and a single right-hand grip.
   See [Held items](HELD_ITEMS.md) for inventory and pose rules.
 - `LeafBlower` is the capture tool. Higher-danger monsters take longer to

@@ -29,6 +29,17 @@ namespace Player
         private float nextLocalStep;
         private double nextServerStep;
         private float nextRefresh;
+        private SceneAcoustics.SourceProfile[] emitterBaselines;
+        private bool[] hasEmitterBaseline;
+
+        private void EnsureBaselineBuffers()
+        {
+            if (emitterBaselines == null || emitterBaselines.Length != emitters.Length)
+            {
+                emitterBaselines = new SceneAcoustics.SourceProfile[emitters.Length];
+                hasEmitterBaseline = new bool[emitters.Length];
+            }
+        }
 
         public override void OnNetworkSpawn()
         {
@@ -52,12 +63,14 @@ namespace Player
         public override void OnNetworkDespawn()
         {
             SceneAcoustics.Changed -= RefreshAcoustics;
+            EnsureBaselineBuffers();
             for (int i = 0; i < emitters.Length; i++)
             {
                 Emitter emitter = emitters[i];
                 emitter.audioSource.Stop();
                 emitter.acousticSource.pathing = false;
                 emitter.acousticSource.pathingProbeBatch = null;
+                SceneAcoustics.RestoreSourceProfile(emitter.acousticSource, ref emitterBaselines[i], ref hasEmitterBaseline[i]);
                 emitter.acousticSource.enabled = false;
             }
         }
@@ -116,6 +129,7 @@ namespace Player
             Transform listener = camera != null
                 ? (camera.AudioListenerTransform != null ? camera.AudioListenerTransform : camera.transform)
                 : null;
+            EnsureBaselineBuffers();
             SceneAcoustics.TryGetAtPosition(gameObject.scene, transform.position, out SceneAcoustics environment);
             bool listenerCovered = listener != null && environment != null && environment.Contains(listener.position);
             for (int i = 0; i < emitters.Length; i++)
@@ -138,6 +152,7 @@ namespace Player
                     continue;
                 }
 
+                SceneAcoustics.ApplySourceProfile(emitter.acousticSource, environment, ref emitterBaselines[i], ref hasEmitterBaseline[i]);
                 emitter.acousticSource.occlusion = true;
                 emitter.acousticSource.transmission = true;
                 bool covered = listenerCovered && environment.Contains(emitter.audioSource.transform.position);
